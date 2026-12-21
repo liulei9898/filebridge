@@ -31,12 +31,13 @@ FileView::FileView(bool remote, QWidget* parent)
     setDropIndicatorShown(false);
     setDragDropMode(QAbstractItemView::DragDrop);
     setDefaultDropAction(Qt::CopyAction);
-    setAlternatingRowColors(true);
+    setAlternatingRowColors(false);
+    setIconSize(QSize(18, 18));
     verticalHeader()->hide();
-    verticalHeader()->setDefaultSectionSize(28);
+    verticalHeader()->setDefaultSectionSize(32);
     horizontalHeader()->setHighlightSections(false);
     horizontalHeader()->setStretchLastSection(false);
-    horizontalHeader()->setFixedHeight(32);
+    horizontalHeader()->setFixedHeight(34);
 
     connect(this, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
         auto* model = qobject_cast<EntryTableModel*>(this->model());

@@ -12,7 +12,7 @@
 namespace {
 
 const char* const kStyleSheet = R"(
-QMainWindow, QWidget#centralArea { background: #eef2f7; }
+QMainWindow, QWidget#centralArea { background: #f6f8fa; }
 
 /* ---------- 顶部工具栏 ---------- */
 QToolBar#mainToolBar {
@@ -26,8 +26,9 @@ QToolBar#mainToolBar QToolButton {
     color: #33475b;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 7px;
-    padding: 6px 11px;
+    border-radius: 8px;
+    padding: 7px;
+    min-width: 30px;
     margin: 0 1px;
 }
 QToolBar#mainToolBar QToolButton:hover {
@@ -47,6 +48,8 @@ QToolBar#mainToolBar QToolButton#primaryAction {
     border-color: #2f6feb;
     color: #ffffff;
     font-weight: 600;
+    padding: 7px 14px;
+    min-width: 0;
 }
 QToolBar#mainToolBar QToolButton#primaryAction:hover {
     background: #2a63d4;
@@ -80,6 +83,18 @@ QWidget#panelHeader {
     border-top-right-radius: 10px;
 }
 QLabel#panelTitle { color: #16233a; font-weight: 600; }
+QLabel#emptyTitle { color: #1f2b3a; font-size: 11pt; font-weight: 600; }
+QLabel#emptyHint { color: #8a96a8; }
+QPushButton#primaryButton {
+    background: #2f6feb;
+    border: 1px solid #2f6feb;
+    border-radius: 8px;
+    color: #ffffff;
+    font-weight: 600;
+    padding: 8px 20px;
+}
+QPushButton#primaryButton:hover { background: #2a63d4; border-color: #2a63d4; }
+QPushButton#primaryButton:pressed { background: #2457bd; border-color: #2457bd; }
 QLabel#remoteBadge {
     color: #8a96a8;
     background: #f2f5f9;

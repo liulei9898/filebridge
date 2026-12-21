@@ -11,6 +11,9 @@
         <file alias="refresh.svg">icons/refresh.svg</file>
         <file alias="up.svg">icons/up.svg</file>
         <file alias="browse.svg">icons/browse.svg</file>
+        <file alias="folder.svg">icons/folder.svg</file>
+        <file alias="file.svg">icons/file.svg</file>
+        <file alias="log.svg">icons/log.svg</file>
         <file alias="cancel.svg">icons/cancel.svg</file>
         <file alias="app.ico">app.ico</file>
     </qresource>

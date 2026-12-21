@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
@@ -19,7 +20,9 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProgressBar>
+#include <QPushButton>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStyle>
 #include <QStatusBar>
 #include <QSystemTrayIcon>
@@ -195,11 +198,24 @@ void MainWindow::buildUi()
 
     auto* splitter = new QSplitter(Qt::Horizontal, central);
     splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(8);
-    splitter->addWidget(buildPanel(false));
-    splitter->addWidget(buildPanel(true));
+    splitter->setHandleWidth(10);
+    auto* localPanel = buildPanel(false);
+    auto* remotePanel = buildPanel(true);
+    splitter->addWidget(localPanel);
+    splitter->addWidget(remotePanel);
     splitter->setSizes({ 560, 620 });
     vbox->addWidget(splitter, 1);
+
+    // 面板与传输条加极轻的投影，形成卡片层次
+    const auto applyShadow = [](QWidget* target) {
+        auto* effect = new QGraphicsDropShadowEffect(target);
+        effect->setBlurRadius(20);
+        effect->setOffset(0, 2);
+        effect->setColor(QColor(23, 43, 77, 20));
+        target->setGraphicsEffect(effect);
+    };
+    applyShadow(localPanel);
+    applyShadow(remotePanel);
 
     // 传输进度条区域
     auto* transferBar = new QWidget(central);
@@ -235,6 +251,7 @@ void MainWindow::buildUi()
     hbox->addWidget(m_cancelBtn);
 
     vbox->addWidget(transferBar);
+    applyShadow(transferBar);
     setCentralWidget(central);
 
     m_statusLabel = new QLabel(QStringLiteral("未连接"), this);
@@ -268,8 +285,8 @@ void MainWindow::buildToolbar()
     toolbar->setObjectName("mainToolBar");
     toolbar->setMovable(false);
     toolbar->setFloatable(false);
-    toolbar->setIconSize(QSize(20, 20));
-    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toolbar->setIconSize(QSize(22, 22));
+    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
     addToolBar(Qt::TopToolBarArea, toolbar);
 
     m_actConnect = new QAction(QIcon(":/icons/connect.svg"), QStringLiteral("连接"), this);
@@ -288,19 +305,25 @@ void MainWindow::buildToolbar()
     m_actDownload->setShortcut(QKeySequence("Ctrl+D"));
 
     m_actNewFolder = new QAction(QIcon(":/icons/newfolder.svg"), QStringLiteral("新建文件夹"), this);
+    m_actNewFolder->setToolTip(QStringLiteral("在当前目录新建文件夹"));
     m_actNewFile = new QAction(QIcon(":/icons/newfile.svg"), QStringLiteral("新建文件"), this);
     m_actNewFile->setToolTip(QStringLiteral("在当前目录新建一个空文件"));
     m_actCut = new QAction(QStringLiteral("剪切"), this);
     m_actCut->setToolTip(QStringLiteral("剪切远程文件/文件夹，再到目标目录粘贴即完成移动"));
     m_actPaste = new QAction(QStringLiteral("粘贴到当前目录"), this);
     m_actRename = new QAction(QIcon(":/icons/rename.svg"), QStringLiteral("重命名"), this);
+    m_actRename->setToolTip(QStringLiteral("重命名选中的文件/文件夹"));
     m_actDelete = new QAction(QIcon(":/icons/delete.svg"), QStringLiteral("删除"), this);
+    m_actDelete->setToolTip(QStringLiteral("删除选中的文件/文件夹（文件夹递归删除）"));
     m_actRefresh = new QAction(QIcon(":/icons/refresh.svg"), QStringLiteral("刷新"), this);
     m_actRefresh->setShortcut(QKeySequence("F5"));
+    m_actRefresh->setToolTip(QStringLiteral("刷新当前目录 (F5)"));
     m_actUp = new QAction(QIcon(":/icons/up.svg"), QStringLiteral("上级目录"), this);
+    m_actUp->setToolTip(QStringLiteral("返回上级目录"));
 
-    m_actLog = new QAction(QStringLiteral("日志"), this);
+    m_actLog = new QAction(QIcon(":/icons/log.svg"), QStringLiteral("日志"), this);
     m_actLog->setCheckable(true);
+    m_actLog->setToolTip(QStringLiteral("显示/隐藏传输日志"));
     m_actLog->setChecked(false);
     connect(m_actLog, &QAction::toggled, this, [this](bool checked) {
         if (m_logDock)
@@ -342,9 +365,12 @@ void MainWindow::buildToolbar()
     toolbar->insertAction(toolbar->actions().value(0), brandAction);
     toolbar->insertSeparator(toolbar->actions().value(1));
 
-    // 「连接」作为主操作按钮
-    if (QWidget* connectBtn = toolbar->widgetForAction(m_actConnect))
+    // 「连接」作为主操作按钮，保留文字以便识别
+    if (QWidget* connectBtn = toolbar->widgetForAction(m_actConnect)) {
         connectBtn->setObjectName("primaryAction");
+        if (auto* button = qobject_cast<QToolButton*>(connectBtn))
+            button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    }
 
     connect(m_actConnect, &QAction::triggered, this, &MainWindow::onConnect);
     connect(m_actDisconnect, &QAction::triggered, this, &MainWindow::onDisconnect);
@@ -358,6 +384,45 @@ void MainWindow::buildToolbar()
     connect(m_actDelete, &QAction::triggered, this, &MainWindow::onDelete);
     connect(m_actRefresh, &QAction::triggered, this, &MainWindow::onRefresh);
     connect(m_actUp, &QAction::triggered, this, &MainWindow::onGoUp);
+}
+
+QWidget* MainWindow::buildEmptyState(QWidget* parent)
+{
+    auto* page = new QWidget(parent);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(24, 24, 24, 24);
+    layout->setSpacing(8);
+    layout->addStretch(1);
+
+    auto* icon = new QLabel(page);
+    icon->setPixmap(QIcon(":/icons/folder.svg").pixmap(64, 64));
+    icon->setAlignment(Qt::AlignCenter);
+    layout->addWidget(icon);
+
+    auto* title = new QLabel(QStringLiteral("尚未连接服务器"), page);
+    title->setObjectName("emptyTitle");
+    title->setAlignment(Qt::AlignCenter);
+    layout->addWidget(title);
+
+    auto* hint = new QLabel(QStringLiteral("填写主机地址与账号后，即可在线浏览、上传与下载文件"), page);
+    hint->setObjectName("emptyHint");
+    hint->setAlignment(Qt::AlignCenter);
+    layout->addWidget(hint);
+
+    layout->addSpacing(6);
+    auto* btn = new QPushButton(QStringLiteral("连接服务器"), page);
+    btn->setObjectName("primaryButton");
+    btn->setCursor(Qt::PointingHandCursor);
+    btn->setFixedWidth(132);
+    connect(btn, &QPushButton::clicked, this, &MainWindow::onConnect);
+
+    auto* row = new QHBoxLayout;
+    row->addStretch(1);
+    row->addWidget(btn);
+    row->addStretch(1);
+    layout->addLayout(row);
+    layout->addStretch(1);
+    return page;
 }
 
 QWidget* MainWindow::buildPanel(bool remote)
@@ -434,7 +499,15 @@ QWidget* MainWindow::buildPanel(bool remote)
     view->setSortingEnabled(true);
     view->horizontalHeader()->setSectionResizeMode(EntryTableModel::NameColumn, QHeaderView::Stretch);
     view->horizontalHeader()->setSectionResizeMode(EntryTableModel::PermsColumn, QHeaderView::Fixed);
-    layout->addWidget(view, 1);
+    if (remote) {
+        m_remoteStack = new QStackedWidget(panel);
+        m_remoteStack->addWidget(view);
+        m_remoteStack->addWidget(buildEmptyState(m_remoteStack));
+        m_remoteStack->setCurrentIndex(1);
+        layout->addWidget(m_remoteStack, 1);
+    } else {
+        layout->addWidget(view, 1);
+    }
 
     if (remote) {
         m_remoteView = view;
@@ -588,6 +661,8 @@ void MainWindow::updateConnectionState()
         m_remoteBadge->style()->unpolish(m_remoteBadge);
         m_remoteBadge->style()->polish(m_remoteBadge);
     }
+    if (m_remoteStack)
+        m_remoteStack->setCurrentIndex(online ? 0 : 1);
     if (!online) {
         m_remoteModel->setEntries({});
         m_remotePath.clear();

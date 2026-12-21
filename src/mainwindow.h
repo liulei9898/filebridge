@@ -69,6 +69,7 @@ private:
     void hideToTray();
     void restoreFromTray();
     QWidget* buildPanel(bool remote);
+    QWidget* buildEmptyState(QWidget* parent);
     void loadLocal(const QString& dir);
     void loadRemote(const QString& dir);
     void updateConnectionState();
@@ -116,6 +117,7 @@ private:
     QLabel* m_statusLabel = nullptr;
     QLabel* m_countLabel = nullptr;
     QLabel* m_remoteBadge = nullptr;
+    class QStackedWidget* m_remoteStack = nullptr;
     QPlainTextEdit* m_log = nullptr;
     QDockWidget* m_logDock = nullptr;
     QSystemTrayIcon* m_tray = nullptr;

@@ -8,9 +8,8 @@
 EntryTableModel::EntryTableModel(bool remote, QObject* parent)
     : QAbstractTableModel(parent), m_remote(remote)
 {
-    QStyle* s = QApplication::style();
-    m_dirIcon = s->standardIcon(QStyle::SP_DirIcon);
-    m_fileIcon = s->standardIcon(QStyle::SP_FileIcon);
+    m_dirIcon = QIcon(QStringLiteral(":/icons/folder.svg"));
+    m_fileIcon = QIcon(QStringLiteral(":/icons/file.svg"));
 }
 
 int EntryTableModel::rowCount(const QModelIndex& parent) const
@@ -88,8 +87,10 @@ QVariant EntryTableModel::data(const QModelIndex& index, int role) const
         return int(Qt::AlignLeft | Qt::AlignVCenter);
     case Qt::ForegroundRole:
         if (e.isParent)
-            return QColor("#7b8794");
-        break;
+            return QColor("#8a96a8");
+        if (index.column() == SizeColumn || index.column() == TimeColumn || index.column() == PermsColumn)
+            return QColor("#7d8a99");
+        return QColor("#1f2b3a");
     case Qt::ToolTipRole:
         return e.isParent ? QStringLiteral("返回上级目录") : e.path;
     default:
