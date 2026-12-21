@@ -13,6 +13,15 @@ EntryTableModel::EntryTableModel(bool remote, QObject* parent)
     m_fileIcon = Theme::icon("file");
 }
 
+void EntryTableModel::refreshIcons()
+{
+    m_dirIcon = Theme::icon("folder");
+    m_fileIcon = Theme::icon("file");
+    if (!m_entries.isEmpty())
+        emit dataChanged(index(0, NameColumn), index(m_entries.size() - 1, NameColumn),
+                         { Qt::DecorationRole });
+}
+
 int EntryTableModel::rowCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : m_entries.size();

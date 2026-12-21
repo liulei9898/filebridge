@@ -35,6 +35,14 @@
 #include <QWidgetAction>
 #include <QWindow>
 
+#ifdef Q_OS_WIN
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <dwmapi.h>
+#  include <windows.h>
+#endif
+
 #include "connectdialog.h"
 #include "entrytablemodel.h"
 #include "theme.h"
@@ -143,6 +151,58 @@ void MainWindow::buildTray()
 
     connect(qApp, &QApplication::aboutToQuit, m_tray, &QSystemTrayIcon::hide);
     m_tray->show();
+}
+
+void MainWindow::applyTheme(bool dark)
+{
+    Theme::setDark(dark);
+    qApp->setStyleSheet(Theme::styleSheet());
+    refreshIcons();
+    applyDarkTitleBar();
+    setStatus(dark ? QStringLiteral("已切换到深色皮肤") : QStringLiteral("已切换到浅色皮肤"));
+}
+
+void MainWindow::refreshIcons()
+{
+    const QList<QAction*> actions { m_actConnect, m_actDisconnect, m_actUpload, m_actDownload,
+                                    m_actNewFolder, m_actNewFile, m_actRename, m_actDelete,
+                                    m_actRefresh, m_actUp, m_actLog, m_actTheme };
+    const QList<QString> names { "connect", "disconnect", "upload", "download",
+                                 "newfolder", "newfile", "rename", "delete",
+                                 "refresh", "up", "log", "theme" };
+    for (int i = 0; i < actions.size() && i < names.size(); ++i) {
+        if (actions.at(i))
+            actions.at(i)->setIcon(Theme::icon(names.at(i)));
+    }
+
+    if (m_cancelBtn)
+        m_cancelBtn->setIcon(Theme::icon("cancel"));
+    if (m_localBrowseBtn)
+        m_localBrowseBtn->setIcon(Theme::icon("browse"));
+    if (m_localUpBtn)
+        m_localUpBtn->setIcon(Theme::icon("up"));
+    if (m_remoteUpBtn)
+        m_remoteUpBtn->setIcon(Theme::icon("up"));
+    if (m_localRefreshBtn)
+        m_localRefreshBtn->setIcon(Theme::icon("refresh"));
+    if (m_remoteRefreshBtn)
+        m_remoteRefreshBtn->setIcon(Theme::icon("refresh"));
+    if (m_emptyIcon)
+        m_emptyIcon->setPixmap(Theme::icon("folder").pixmap(64, 64));
+    if (m_localModel)
+        m_localModel->refreshIcons();
+    if (m_remoteModel)
+        m_remoteModel->refreshIcons();
+}
+
+void MainWindow::applyDarkTitleBar()
+{
+#ifdef Q_OS_WIN
+    const int enabled = Theme::isDark() ? 1 : 0;
+    HWND hwnd = reinterpret_cast<HWND>(winId());
+    if (FAILED(DwmSetWindowAttribute(hwnd, 20, &enabled, sizeof(enabled))))
+        DwmSetWindowAttribute(hwnd, 19, &enabled, sizeof(enabled));
+#endif
 }
 
 void MainWindow::hideToTray()
@@ -347,6 +407,11 @@ void MainWindow::buildToolbar()
     toolbar->addSeparator();
     toolbar->addAction(m_actLog);
 
+    m_actTheme = new QAction(Theme::icon("theme"), QStringLiteral("皮肤"), this);
+    m_actTheme->setToolTip(QStringLiteral("切换深色/浅色皮肤"));
+    connect(m_actTheme, &QAction::triggered, this, [this] { applyTheme(!Theme::isDark()); });
+    toolbar->addAction(m_actTheme);
+
     // 左端品牌区
     auto* brand = new QWidget(toolbar);
     auto* brandLayout = new QHBoxLayout(brand);
@@ -398,6 +463,7 @@ QWidget* MainWindow::buildEmptyState(QWidget* parent)
     auto* icon = new QLabel(page);
     icon->setPixmap(Theme::icon("folder").pixmap(64, 64));
     icon->setAlignment(Qt::AlignCenter);
+    m_emptyIcon = icon;
     layout->addWidget(icon);
 
     auto* title = new QLabel(QStringLiteral("尚未连接服务器"), page);

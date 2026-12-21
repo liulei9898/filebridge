@@ -7,6 +7,8 @@
 namespace Theme {
 void init();
 bool isDark();
+void setDark(bool dark);   // 运行时切换皮肤（同时写入设置）
+QString styleSheet();      // 当前主题的完整样式表
 QString darkStyleSheet();
 QIcon icon(const QString& name);
 } // namespace Theme

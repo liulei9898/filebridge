@@ -27,6 +27,8 @@
         <file alias="dark/browse.svg">icons/dark/browse.svg</file>
         <file alias="dark/cancel.svg">icons/dark/cancel.svg</file>
         <file alias="dark/log.svg">icons/dark/log.svg</file>
+        <file alias="theme.svg">icons/theme.svg</file>
+        <file alias="dark/theme.svg">icons/dark/theme.svg</file>
         <file alias="dark/folder.svg">icons/dark/folder.svg</file>
         <file alias="dark/file.svg">icons/dark/file.svg</file>
         <file alias="cancel.svg">icons/cancel.svg</file>

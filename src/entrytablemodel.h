@@ -20,6 +20,7 @@ public:
     void sort(int column, Qt::SortOrder order = Qt::AscendingOrder) override;
 
     void setEntries(const QVector<Entry>& entries);
+    void refreshIcons(); // 切换皮肤后刷新图标
     const QVector<Entry>& entries() const { return m_entries; }
     const Entry& entryAt(int row) const;
     int rowOfPath(const QString& path) const;

@@ -43,6 +43,7 @@ private slots:
     void onRefresh();
     void onGoUp();
     void chooseLocalFolder();
+    void applyTheme(bool dark);
 
     void onLocalActivated(const Entry& entry);
     void onRemoteActivated(const Entry& entry);
@@ -66,6 +67,8 @@ private:
     void migrateLegacySettings();
     void buildToolbar();
     void buildTray();
+    void refreshIcons();
+    void applyDarkTitleBar();
     void hideToTray();
     void restoreFromTray();
     QWidget* buildPanel(bool remote);
@@ -110,6 +113,8 @@ private:
     QAction* m_actRefresh = nullptr;
     QAction* m_actUp = nullptr;
     QAction* m_actLog = nullptr;
+    QAction* m_actTheme = nullptr;
+    QLabel* m_emptyIcon = nullptr;
 
     QLabel* m_transferLabel = nullptr;
     QProgressBar* m_progress = nullptr;
