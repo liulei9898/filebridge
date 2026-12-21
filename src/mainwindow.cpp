@@ -20,6 +20,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QSplitter>
+#include <QStyle>
 #include <QStatusBar>
 #include <QSystemTrayIcon>
 #include <QTime>
@@ -28,6 +29,7 @@
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWidgetAction>
 #include <QWindow>
 
 #include "connectdialog.h"
@@ -321,6 +323,29 @@ void MainWindow::buildToolbar()
     toolbar->addSeparator();
     toolbar->addAction(m_actLog);
 
+    // 左端品牌区
+    auto* brand = new QWidget(toolbar);
+    auto* brandLayout = new QHBoxLayout(brand);
+    brandLayout->setContentsMargins(2, 0, 10, 0);
+    brandLayout->setSpacing(7);
+    auto* logo = new QLabel(brand);
+    logo->setPixmap(QIcon(":/icons/app.ico").pixmap(22, 22));
+    auto* brandTitle = new QLabel(QStringLiteral("FileBridge"), brand);
+    brandTitle->setObjectName("brandTitle");
+    auto* brandSub = new QLabel(QStringLiteral("文件桥"), brand);
+    brandSub->setObjectName("brandSub");
+    brandLayout->addWidget(logo);
+    brandLayout->addWidget(brandTitle);
+    brandLayout->addWidget(brandSub);
+    auto* brandAction = new QWidgetAction(toolbar);
+    brandAction->setDefaultWidget(brand);
+    toolbar->insertAction(toolbar->actions().value(0), brandAction);
+    toolbar->insertSeparator(toolbar->actions().value(1));
+
+    // 「连接」作为主操作按钮
+    if (QWidget* connectBtn = toolbar->widgetForAction(m_actConnect))
+        connectBtn->setObjectName("primaryAction");
+
     connect(m_actConnect, &QAction::triggered, this, &MainWindow::onConnect);
     connect(m_actDisconnect, &QAction::triggered, this, &MainWindow::onDisconnect);
     connect(m_actUpload, &QAction::triggered, this, &MainWindow::onUpload);
@@ -393,6 +418,14 @@ QWidget* MainWindow::buildPanel(bool remote)
         refreshBtn->setEnabled(false);
     headerLayout->addWidget(refreshBtn);
 
+    QLabel* badge = nullptr;
+    if (remote) {
+        badge = new QLabel(QStringLiteral("未连接"), header);
+        badge->setObjectName("remoteBadge");
+        headerLayout->addSpacing(2);
+        headerLayout->addWidget(badge);
+    }
+
     layout->addWidget(header);
 
     auto* view = new FileView(remote, panel);
@@ -409,6 +442,7 @@ QWidget* MainWindow::buildPanel(bool remote)
         m_remotePathEdit = pathEdit;
         m_remoteUpBtn = upBtn;
         m_remoteRefreshBtn = refreshBtn;
+        m_remoteBadge = badge;
     } else {
         m_localView = view;
         m_localModel = model;
@@ -547,6 +581,13 @@ void MainWindow::updateConnectionState()
     m_remotePathEdit->setEnabled(online);
     m_remoteUpBtn->setEnabled(online);
     m_remoteRefreshBtn->setEnabled(online);
+    if (m_remoteBadge) {
+        m_remoteBadge->setText(online ? QStringLiteral("已连接")
+                                      : (m_connecting ? QStringLiteral("连接中…") : QStringLiteral("未连接")));
+        m_remoteBadge->setProperty("online", online);
+        m_remoteBadge->style()->unpolish(m_remoteBadge);
+        m_remoteBadge->style()->polish(m_remoteBadge);
+    }
     if (!online) {
         m_remoteModel->setEntries({});
         m_remotePath.clear();

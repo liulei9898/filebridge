@@ -4,12 +4,14 @@
 #include <QDrag>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
+#include <QDragLeaveEvent>
 #include <QDropEvent>
 #include <QFont>
 #include <QFontMetrics>
 #include <QHeaderView>
 #include <QMimeData>
 #include <QPainter>
+#include <QStyle>
 #include <QUrl>
 
 #include "entrytablemodel.h"
@@ -31,9 +33,10 @@ FileView::FileView(bool remote, QWidget* parent)
     setDefaultDropAction(Qt::CopyAction);
     setAlternatingRowColors(true);
     verticalHeader()->hide();
-    verticalHeader()->setDefaultSectionSize(26);
+    verticalHeader()->setDefaultSectionSize(28);
     horizontalHeader()->setHighlightSections(false);
     horizontalHeader()->setStretchLastSection(false);
+    horizontalHeader()->setFixedHeight(32);
 
     connect(this, &QTableView::doubleClicked, this, [this](const QModelIndex& index) {
         auto* model = qobject_cast<EntryTableModel*>(this->model());
@@ -127,14 +130,10 @@ void FileView::startDrag(Qt::DropActions supportedActions)
 void FileView::dragEnterEvent(QDragEnterEvent* event)
 {
     const QMimeData* mime = event->mimeData();
-    if (m_remote) {
-        if (mime->hasFormat(kRemoteMimeType) || mime->hasUrls())
-            event->acceptProposedAction();
-        else
-            event->ignore();
-        return;
-    }
-    if (mime->hasFormat(kRemoteMimeType))
+    const bool accept = m_remote ? (mime->hasFormat(kRemoteMimeType) || mime->hasUrls())
+                                 : mime->hasFormat(kRemoteMimeType);
+    setDropHighlight(accept);
+    if (accept)
         event->acceptProposedAction();
     else
         event->ignore();
@@ -143,21 +142,35 @@ void FileView::dragEnterEvent(QDragEnterEvent* event)
 void FileView::dragMoveEvent(QDragMoveEvent* event)
 {
     const QMimeData* mime = event->mimeData();
-    if (m_remote) {
-        if (mime->hasFormat(kRemoteMimeType) || mime->hasUrls())
-            event->acceptProposedAction();
-        else
-            event->ignore();
-        return;
-    }
-    if (mime->hasFormat(kRemoteMimeType))
+    const bool accept = m_remote ? (mime->hasFormat(kRemoteMimeType) || mime->hasUrls())
+                                 : mime->hasFormat(kRemoteMimeType);
+    if (accept)
         event->acceptProposedAction();
     else
         event->ignore();
 }
 
+void FileView::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    setDropHighlight(false);
+    QTableView::dragLeaveEvent(event);
+}
+
+// 拖拽进入时给所属面板加虚线高亮，松手后取消
+void FileView::setDropHighlight(bool on)
+{
+    QWidget* panel = parentWidget();
+    if (!panel || panel->property("dragActive").toBool() == on)
+        return;
+    panel->setProperty("dragActive", on);
+    panel->style()->unpolish(panel);
+    panel->style()->polish(panel);
+    panel->update();
+}
+
 void FileView::dropEvent(QDropEvent* event)
 {
+    setDropHighlight(false);
     const QMimeData* mime = event->mimeData();
 
     // 若拖到某个文件夹行上，则放进该文件夹；否则放进当前目录

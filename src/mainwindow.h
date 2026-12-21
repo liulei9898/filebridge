@@ -115,6 +115,7 @@ private:
     QToolButton* m_cancelBtn = nullptr;
     QLabel* m_statusLabel = nullptr;
     QLabel* m_countLabel = nullptr;
+    QLabel* m_remoteBadge = nullptr;
     QPlainTextEdit* m_log = nullptr;
     QDockWidget* m_logDock = nullptr;
     QSystemTrayIcon* m_tray = nullptr;
