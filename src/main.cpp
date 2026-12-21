@@ -58,34 +58,38 @@ int main(int argc, char* argv[])
     qRegisterMetaType<QVector<Entry>>("QVector<Entry>");
     qRegisterMetaType<Entry>("Entry");
 
-    // 先探测是否已有实例在运行
-    {
+    // 单实例：命名管道在部分 Qt 版本允许重复监听，因此用命名互斥体判定是否已有实例
+    HANDLE instanceMutex = CreateMutexW(nullptr, FALSE, L"Local\\FileBridge.SingleInstance.v1");
+    const bool primary = instanceMutex != nullptr && GetLastError() != ERROR_ALREADY_EXISTS;
+
+    if (!primary) {
+        // 已有实例在运行：唤醒它，本次启动不再开第二个窗口
         QLocalSocket probe;
         probe.connectToServer(QString::fromLatin1(kSingleInstanceKey));
-        if (probe.waitForConnected(300)) {
+        if (probe.waitForConnected(1000)) {
             probe.write("activate");
             probe.flush();
-            probe.waitForBytesWritten(300);
+            probe.waitForBytesWritten(1000);
             probe.disconnectFromServer();
-            return 0; // 交给已有实例，本次直接退出
         }
+        if (instanceMutex)
+            CloseHandle(instanceMutex);
+        return 0;
     }
 
+    // 本地套接字只用于接收唤醒消息
     QLocalServer server;
-    server.removeServer(QString::fromLatin1(kSingleInstanceKey)); // 清理上次崩溃残留
-    const bool primary = server.listen(QString::fromLatin1(kSingleInstanceKey));
+    server.listen(QString::fromLatin1(kSingleInstanceKey));
 
     MainWindow window;
-    if (primary) {
-        QObject::connect(&server, &QLocalServer::newConnection, &window, [&server, &window] {
-            while (QLocalSocket* socket = server.nextPendingConnection()) {
-                QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
-                socket->readAll();
-                activateExistingWindow(window);
-                socket->disconnectFromServer();
-            }
-        });
-    }
+    QObject::connect(&server, &QLocalServer::newConnection, &window, [&server, &window] {
+        while (QLocalSocket* socket = server.nextPendingConnection()) {
+            QObject::connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
+            socket->readAll();
+            activateExistingWindow(window);
+            socket->disconnectFromServer();
+        }
+    });
 
     window.show();
 #ifdef Q_OS_WIN
@@ -97,5 +101,8 @@ int main(int argc, char* argv[])
             DwmSetWindowAttribute(hwnd, 19, &enabled, sizeof(enabled));
     }
 #endif
-    return app.exec();
+    const int code = app.exec();
+    if (instanceMutex)
+        CloseHandle(instanceMutex);
+    return code;
 }
