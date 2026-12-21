@@ -1,8 +1,8 @@
 IDI_ICON1 ICON "app.ico"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,0,1,0
+PRODUCTVERSION 1,0,1,0
 FILEOS 0x00040004L
 FILETYPE 0x00000001L
 BEGIN
@@ -12,11 +12,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "FileBridge"
             VALUE "FileDescription", "FileBridge - Server File Transfer"
-            VALUE "FileVersion", "1.0.0.0"
+            VALUE "FileVersion", "1.0.1.0"
             VALUE "InternalName", "FileBridge"
             VALUE "OriginalFilename", "FileBridge.exe"
             VALUE "ProductName", "FileBridge"
-            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "ProductVersion", "1.0.1.0"
             VALUE "LegalCopyright", "Copyright (C) 2026"
         END
     END
