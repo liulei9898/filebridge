@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="connect.svg">icons/connect.svg</file>
+        <file alias="disconnect.svg">icons/disconnect.svg</file>
+        <file alias="upload.svg">icons/upload.svg</file>
+        <file alias="download.svg">icons/download.svg</file>
+        <file alias="newfolder.svg">icons/newfolder.svg</file>
+        <file alias="newfile.svg">icons/newfile.svg</file>
+        <file alias="delete.svg">icons/delete.svg</file>
+        <file alias="rename.svg">icons/rename.svg</file>
+        <file alias="refresh.svg">icons/refresh.svg</file>
+        <file alias="up.svg">icons/up.svg</file>
+        <file alias="browse.svg">icons/browse.svg</file>
+        <file alias="cancel.svg">icons/cancel.svg</file>
+        <file alias="app.ico">app.ico</file>
+    </qresource>
+</RCC>

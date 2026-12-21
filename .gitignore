@@ -1,0 +1,18 @@
+# 构建输出
+build/
+out/
+cmake-build-*/
+
+# 运行时部署目录（含 Qt 运行库，体积大，不入库）
+dist/
+
+# Visual Studio / CMake 用户文件
+.vs/
+*.user
+*.suo
+CMakeUserPresets.json
+
+# 临时文件
+*.log
+*.tmp
+Thumbs.db

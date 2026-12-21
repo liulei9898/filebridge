@@ -1,0 +1,1042 @@
+#include "mainwindow.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QDesktopServices>
+#include <QDir>
+#include <QDockWidget>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QIcon>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QSplitter>
+#include <QStatusBar>
+#include <QSystemTrayIcon>
+#include <QTime>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QUrl>
+#include <QVBoxLayout>
+#include <QWindow>
+
+#include "connectdialog.h"
+#include "entrytablemodel.h"
+#include "fileview.h"
+#include "sftpsession.h"
+#include "sshworker.h"
+
+namespace {
+
+QVector<Entry> withoutParentRows(const QVector<Entry>& entries)
+{
+    QVector<Entry> result;
+    for (const Entry& e : entries) {
+        if (!e.isParent)
+            result.append(e);
+    }
+    return result;
+}
+
+void removeLocalPath(const QString& path)
+{
+    QFileInfo info(path);
+    if (info.isDir())
+        QDir(path).removeRecursively();
+    else
+        QFile::remove(path);
+}
+
+} // namespace
+
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent), m_settings("ServerUp", "ServerUp")
+{
+    buildUi();
+    buildTray();
+
+    m_worker = new SshWorker(this);
+    connect(m_worker, &SshWorker::connected, this, &MainWindow::onConnected);
+    connect(m_worker, &SshWorker::connectFailed, this, &MainWindow::onConnectFailed);
+    connect(m_worker, &SshWorker::dirListed, this, &MainWindow::onDirListed);
+    connect(m_worker, &SshWorker::opFailed, this, &MainWindow::onOpFailed);
+    connect(m_worker, &SshWorker::opDone, this, &MainWindow::onOpDone);
+    connect(m_worker, &SshWorker::transferBegin, this, &MainWindow::onTransferBegin);
+    connect(m_worker, &SshWorker::transferFile, this, &MainWindow::onTransferFile);
+    connect(m_worker, &SshWorker::transferProgress, this, &MainWindow::onTransferProgress);
+    connect(m_worker, &SshWorker::transferEnd, this, &MainWindow::onTransferEnd);
+    connect(m_worker, &SshWorker::logLine, this, &MainWindow::onLog);
+    m_worker->start();
+
+    const QString lastLocal = m_settings.value("ui/localPath").toString();
+    loadLocal(lastLocal.isEmpty() ? QDir::homePath() : lastLocal);
+    updateConnectionState();
+
+    appendLog(QStringLiteral("就绪：请点击“连接”登录服务器"));
+}
+
+MainWindow::~MainWindow()
+{
+    if (m_worker) {
+        m_worker->shutdown();
+        m_worker->wait(5000);
+    }
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    m_settings.setValue("ui/localPath", m_localPath);
+    if (m_tray)
+        m_tray->hide();
+    if (m_worker) {
+        m_worker->shutdown();
+        m_worker->wait(3000);
+    }
+    QMainWindow::closeEvent(event);
+}
+
+void MainWindow::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::WindowStateChange && isMinimized())
+        QTimer::singleShot(0, this, &MainWindow::hideToTray);
+    QMainWindow::changeEvent(event);
+}
+
+void MainWindow::buildTray()
+{
+    if (!QSystemTrayIcon::isSystemTrayAvailable())
+        return;
+
+    m_tray = new QSystemTrayIcon(QIcon(":/icons/app.ico"), this);
+    m_tray->setToolTip(QStringLiteral("ServerUp · 服务器文件传输"));
+
+    auto* menu = new QMenu(this);
+    QAction* showAct = menu->addAction(QStringLiteral("显示主窗口"));
+    menu->addSeparator();
+    QAction* quitAct = menu->addAction(QStringLiteral("退出"));
+    connect(showAct, &QAction::triggered, this, &MainWindow::restoreFromTray);
+    connect(quitAct, &QAction::triggered, qApp, &QApplication::quit);
+    m_tray->setContextMenu(menu);
+
+    connect(m_tray, &QSystemTrayIcon::activated, this,
+            [this](QSystemTrayIcon::ActivationReason reason) {
+                if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
+                    restoreFromTray();
+            });
+
+    connect(qApp, &QApplication::aboutToQuit, m_tray, &QSystemTrayIcon::hide);
+    m_tray->show();
+}
+
+void MainWindow::hideToTray()
+{
+    if (!m_tray || !m_tray->isVisible()) {
+        showMinimized();
+        return;
+    }
+    hide();
+    if (!m_trayHintShown) {
+        m_trayHintShown = true;
+        m_tray->showMessage(QStringLiteral("ServerUp 仍在后台运行"),
+                            QStringLiteral("已最小化到托盘，双击图标可恢复窗口。"),
+                            QSystemTrayIcon::Information, 3000);
+    }
+}
+
+void MainWindow::restoreFromTray()
+{
+    showNormal();
+    raise();
+    activateWindow();
+    if (QWindow* handle = windowHandle())
+        handle->requestActivate();
+}
+
+void MainWindow::buildUi()
+{
+    setWindowTitle(QStringLiteral("ServerUp · 服务器文件传输"));
+    setWindowIcon(QIcon(":/icons/app.ico"));
+    resize(1220, 780);
+
+    buildToolbar();
+
+    auto* central = new QWidget(this);
+    central->setObjectName("centralArea");
+    auto* vbox = new QVBoxLayout(central);
+    vbox->setContentsMargins(12, 10, 12, 10);
+    vbox->setSpacing(8);
+
+    auto* splitter = new QSplitter(Qt::Horizontal, central);
+    splitter->setChildrenCollapsible(false);
+    splitter->setHandleWidth(8);
+    splitter->addWidget(buildPanel(false));
+    splitter->addWidget(buildPanel(true));
+    splitter->setSizes({ 560, 620 });
+    vbox->addWidget(splitter, 1);
+
+    // 传输进度条区域
+    auto* transferBar = new QWidget(central);
+    transferBar->setObjectName("transferBar");
+    auto* hbox = new QHBoxLayout(transferBar);
+    hbox->setContentsMargins(12, 8, 12, 8);
+    hbox->setSpacing(12);
+
+    m_transferLabel = new QLabel(QStringLiteral("就绪"), transferBar);
+    m_transferLabel->setObjectName("transferLabel");
+    m_transferLabel->setMinimumWidth(210);
+    hbox->addWidget(m_transferLabel);
+
+    m_progress = new QProgressBar(transferBar);
+    m_progress->setRange(0, 1000);
+    m_progress->setValue(0);
+    m_progress->setTextVisible(true);
+    m_progress->setFormat(QStringLiteral("0 B / 0 B"));
+    hbox->addWidget(m_progress, 1);
+
+    m_cancelBtn = new QToolButton(transferBar);
+    m_cancelBtn->setObjectName("cancelButton");
+    m_cancelBtn->setText(QStringLiteral("取消"));
+    m_cancelBtn->setIcon(QIcon(":/icons/cancel.svg"));
+    m_cancelBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_cancelBtn->setEnabled(false);
+    connect(m_cancelBtn, &QToolButton::clicked, this, [this] {
+        if (m_worker)
+            m_worker->requestCancel();
+        m_cancelBtn->setEnabled(false);
+        setStatus(QStringLiteral("正在取消当前传输…"));
+    });
+    hbox->addWidget(m_cancelBtn);
+
+    vbox->addWidget(transferBar);
+    setCentralWidget(central);
+
+    m_statusLabel = new QLabel(QStringLiteral("未连接"), this);
+    m_countLabel = new QLabel(this);
+    m_countLabel->setObjectName("countLabel");
+    statusBar()->addWidget(m_statusLabel, 1);
+    statusBar()->addPermanentWidget(m_countLabel);
+    statusBar()->setSizeGripEnabled(true);
+
+    // 日志面板
+    m_logDock = new QDockWidget(QStringLiteral("传输日志"), this);
+    m_logDock->setObjectName("logDock");
+    m_logDock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::RightDockWidgetArea);
+    m_log = new QPlainTextEdit(m_logDock);
+    m_log->setReadOnly(true);
+    m_log->setMaximumBlockCount(3000);
+    m_log->setObjectName("logView");
+    m_logDock->setWidget(m_log);
+    addDockWidget(Qt::BottomDockWidgetArea, m_logDock);
+    m_logDock->setMaximumHeight(170);
+    m_logDock->hide();
+    connect(m_logDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+        if (m_actLog)
+            m_actLog->setChecked(visible);
+    });
+}
+
+void MainWindow::buildToolbar()
+{
+    auto* toolbar = new QToolBar(QStringLiteral("主工具栏"), this);
+    toolbar->setObjectName("mainToolBar");
+    toolbar->setMovable(false);
+    toolbar->setFloatable(false);
+    toolbar->setIconSize(QSize(20, 20));
+    toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    addToolBar(Qt::TopToolBarArea, toolbar);
+
+    m_actConnect = new QAction(QIcon(":/icons/connect.svg"), QStringLiteral("连接"), this);
+    m_actConnect->setToolTip(QStringLiteral("连接远程服务器 (Ctrl+N)"));
+    m_actConnect->setShortcut(QKeySequence("Ctrl+N"));
+
+    m_actDisconnect = new QAction(QIcon(":/icons/disconnect.svg"), QStringLiteral("断开"), this);
+    m_actDisconnect->setToolTip(QStringLiteral("断开当前连接"));
+
+    m_actUpload = new QAction(QIcon(":/icons/upload.svg"), QStringLiteral("上传"), this);
+    m_actUpload->setToolTip(QStringLiteral("把左侧选中的文件/文件夹上传到当前远程目录 (Ctrl+U)\n按住 Shift 点击 = 强制覆盖"));
+    m_actUpload->setShortcut(QKeySequence("Ctrl+U"));
+
+    m_actDownload = new QAction(QIcon(":/icons/download.svg"), QStringLiteral("下载"), this);
+    m_actDownload->setToolTip(QStringLiteral("把右侧选中的文件/文件夹下载到当前本地目录 (Ctrl+D)\n按住 Shift 点击 = 强制覆盖"));
+    m_actDownload->setShortcut(QKeySequence("Ctrl+D"));
+
+    m_actNewFolder = new QAction(QIcon(":/icons/newfolder.svg"), QStringLiteral("新建文件夹"), this);
+    m_actNewFile = new QAction(QIcon(":/icons/newfile.svg"), QStringLiteral("新建文件"), this);
+    m_actNewFile->setToolTip(QStringLiteral("在当前目录新建一个空文件"));
+    m_actCut = new QAction(QStringLiteral("剪切"), this);
+    m_actCut->setToolTip(QStringLiteral("剪切远程文件/文件夹，再到目标目录粘贴即完成移动"));
+    m_actPaste = new QAction(QStringLiteral("粘贴到当前目录"), this);
+    m_actRename = new QAction(QIcon(":/icons/rename.svg"), QStringLiteral("重命名"), this);
+    m_actDelete = new QAction(QIcon(":/icons/delete.svg"), QStringLiteral("删除"), this);
+    m_actRefresh = new QAction(QIcon(":/icons/refresh.svg"), QStringLiteral("刷新"), this);
+    m_actRefresh->setShortcut(QKeySequence("F5"));
+    m_actUp = new QAction(QIcon(":/icons/up.svg"), QStringLiteral("上级目录"), this);
+
+    m_actLog = new QAction(QStringLiteral("日志"), this);
+    m_actLog->setCheckable(true);
+    m_actLog->setChecked(false);
+    connect(m_actLog, &QAction::toggled, this, [this](bool checked) {
+        if (m_logDock)
+            m_logDock->setVisible(checked);
+    });
+
+    toolbar->addAction(m_actConnect);
+    toolbar->addAction(m_actDisconnect);
+    toolbar->addSeparator();
+    toolbar->addAction(m_actUpload);
+    toolbar->addAction(m_actDownload);
+    toolbar->addSeparator();
+    toolbar->addAction(m_actNewFolder);
+    toolbar->addAction(m_actNewFile);
+    toolbar->addAction(m_actRename);
+    toolbar->addAction(m_actDelete);
+    toolbar->addSeparator();
+    toolbar->addAction(m_actRefresh);
+    toolbar->addAction(m_actUp);
+    toolbar->addSeparator();
+    toolbar->addAction(m_actLog);
+
+    connect(m_actConnect, &QAction::triggered, this, &MainWindow::onConnect);
+    connect(m_actDisconnect, &QAction::triggered, this, &MainWindow::onDisconnect);
+    connect(m_actUpload, &QAction::triggered, this, &MainWindow::onUpload);
+    connect(m_actDownload, &QAction::triggered, this, &MainWindow::onDownload);
+    connect(m_actNewFolder, &QAction::triggered, this, &MainWindow::onNewFolder);
+    connect(m_actNewFile, &QAction::triggered, this, &MainWindow::onNewFile);
+    connect(m_actCut, &QAction::triggered, this, &MainWindow::onCut);
+    connect(m_actPaste, &QAction::triggered, this, &MainWindow::onPaste);
+    connect(m_actRename, &QAction::triggered, this, &MainWindow::onRename);
+    connect(m_actDelete, &QAction::triggered, this, &MainWindow::onDelete);
+    connect(m_actRefresh, &QAction::triggered, this, &MainWindow::onRefresh);
+    connect(m_actUp, &QAction::triggered, this, &MainWindow::onGoUp);
+}
+
+QWidget* MainWindow::buildPanel(bool remote)
+{
+    auto* panel = new QWidget(this);
+    panel->setObjectName("panel");
+
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    auto* header = new QWidget(panel);
+    header->setObjectName("panelHeader");
+    auto* headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(10, 7, 8, 7);
+    headerLayout->setSpacing(6);
+
+    auto* title = new QLabel(remote ? QStringLiteral("远程服务器") : QStringLiteral("本地电脑"), header);
+    title->setObjectName("panelTitle");
+    title->setMinimumWidth(76);
+    headerLayout->addWidget(title);
+
+    auto* pathEdit = new QLineEdit(header);
+    if (remote) {
+        pathEdit->setPlaceholderText(QStringLiteral("连接后显示远程目录，例如 /root"));
+        pathEdit->setEnabled(false);
+    }
+    headerLayout->addWidget(pathEdit, 1);
+
+    QToolButton* browseBtn = nullptr;
+    if (!remote) {
+        browseBtn = new QToolButton(header);
+        browseBtn->setObjectName("iconButton");
+        browseBtn->setIcon(QIcon(":/icons/browse.svg"));
+        browseBtn->setToolTip(QStringLiteral("浏览本地文件夹 (Ctrl+B)"));
+        browseBtn->setAutoRaise(true);
+        browseBtn->setShortcut(QKeySequence("Ctrl+B"));
+        headerLayout->addWidget(browseBtn);
+        m_localBrowseBtn = browseBtn;
+        connect(browseBtn, &QToolButton::clicked, this, &MainWindow::chooseLocalFolder);
+    }
+
+    auto* upBtn = new QToolButton(header);
+    upBtn->setObjectName("iconButton");
+    upBtn->setIcon(QIcon(":/icons/up.svg"));
+    upBtn->setToolTip(QStringLiteral("上级目录"));
+    upBtn->setAutoRaise(true);
+    if (remote)
+        upBtn->setEnabled(false);
+    headerLayout->addWidget(upBtn);
+
+    auto* refreshBtn = new QToolButton(header);
+    refreshBtn->setObjectName("iconButton");
+    refreshBtn->setIcon(QIcon(":/icons/refresh.svg"));
+    refreshBtn->setToolTip(QStringLiteral("刷新"));
+    refreshBtn->setAutoRaise(true);
+    if (remote)
+        refreshBtn->setEnabled(false);
+    headerLayout->addWidget(refreshBtn);
+
+    layout->addWidget(header);
+
+    auto* view = new FileView(remote, panel);
+    auto* model = new EntryTableModel(remote, view);
+    view->setModel(model);
+    view->setSortingEnabled(true);
+    view->horizontalHeader()->setSectionResizeMode(EntryTableModel::NameColumn, QHeaderView::Stretch);
+    view->horizontalHeader()->setSectionResizeMode(EntryTableModel::PermsColumn, QHeaderView::Fixed);
+    layout->addWidget(view, 1);
+
+    if (remote) {
+        m_remoteView = view;
+        m_remoteModel = model;
+        m_remotePathEdit = pathEdit;
+        m_remoteUpBtn = upBtn;
+        m_remoteRefreshBtn = refreshBtn;
+    } else {
+        m_localView = view;
+        m_localModel = model;
+        m_localPathEdit = pathEdit;
+        m_localUpBtn = upBtn;
+        m_localRefreshBtn = refreshBtn;
+    }
+
+    connect(pathEdit, &QLineEdit::returnPressed, this, [this, remote, pathEdit] {
+        const QString text = pathEdit->text().trimmed();
+        if (text.isEmpty())
+            return;
+        if (remote) {
+            if (m_connected)
+                loadRemote(text);
+        } else {
+            loadLocal(text);
+        }
+    });
+
+    connect(upBtn, &QToolButton::clicked, this, [this, remote] {
+        if (remote) {
+            if (m_connected)
+                loadRemote(SshSession::parentRemote(m_remotePath));
+        } else {
+            QDir dir(m_localPath);
+            if (dir.cdUp())
+                loadLocal(dir.absolutePath());
+        }
+    });
+
+    connect(refreshBtn, &QToolButton::clicked, this, [this, remote] {
+        if (remote) {
+            if (m_connected)
+                loadRemote(m_remotePath);
+        } else {
+            loadLocal(m_localPath);
+        }
+    });
+
+    connect(view, &FileView::entryActivated, this,
+            remote ? &MainWindow::onRemoteActivated : &MainWindow::onLocalActivated);
+    connect(view, &FileView::droppedOnRemote, this, &MainWindow::onDroppedOnRemote);
+    connect(view, &FileView::droppedOnLocal, this, &MainWindow::onDroppedOnLocal);
+
+    view->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(view, &QWidget::customContextMenuRequested, this, [this, view](const QPoint& pos) {
+        showContextMenu(view, pos);
+    });
+    connect(view, &QTableView::clicked, this, [this, view] { m_activeView = view; });
+
+    return panel;
+}
+
+void MainWindow::loadLocal(const QString& dir)
+{
+    QDir directory(dir.isEmpty() ? QDir::homePath() : dir);
+    if (!directory.exists()) {
+        setStatus(QStringLiteral("本地目录不存在：%1").arg(dir));
+        return;
+    }
+
+    const QString path = QDir::cleanPath(directory.absolutePath());
+    QVector<Entry> entries;
+
+    QDir up(path);
+    if (up.cdUp()) {
+        Entry parent;
+        parent.name = QStringLiteral("..");
+        parent.path = QDir::cleanPath(up.absolutePath());
+        parent.isDir = true;
+        parent.isParent = true;
+        entries.append(parent);
+    }
+
+    const QFileInfoList infos = directory.entryInfoList(
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+        QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
+    for (const QFileInfo& info : infos) {
+        Entry e;
+        e.name = info.fileName();
+        e.path = info.absoluteFilePath();
+        e.isDir = info.isDir();
+        e.size = e.isDir ? 0 : info.size();
+        e.modified = info.lastModified();
+        if (info.isSymLink())
+            e.perms = QStringLiteral("链接");
+        entries.append(e);
+    }
+
+    m_localModel->setEntries(entries);
+    m_localPath = path;
+    m_localPathEdit->setText(QDir::toNativeSeparators(path));
+    updateCounts();
+}
+
+void MainWindow::loadRemote(const QString& dir)
+{
+    if (!m_connected)
+        return;
+    SshTask task;
+    task.kind = SshTask::List;
+    task.path = dir;
+    m_worker->enqueue(task);
+}
+
+void MainWindow::onDirListed(const QString& path, const QVector<Entry>& entries)
+{
+    QVector<Entry> all;
+    if (path != "/") {
+        Entry parent;
+        parent.name = QStringLiteral("..");
+        parent.path = SshSession::parentRemote(path);
+        parent.isDir = true;
+        parent.isParent = true;
+        all.append(parent);
+    }
+    all += entries;
+
+    m_remoteModel->setEntries(all);
+    m_remotePath = path;
+    m_remotePathEdit->setText(path);
+    updateCounts();
+}
+
+void MainWindow::updateConnectionState()
+{
+    const bool online = m_connected;
+    m_actConnect->setEnabled(!online && !m_connecting);
+    m_actDisconnect->setEnabled(online);
+    m_actUpload->setEnabled(online);
+    m_actDownload->setEnabled(online);
+    m_actCut->setEnabled(online);
+    m_actPaste->setEnabled(online && !m_remoteClipboard.isEmpty());
+    m_remoteView->setEnabled(online);
+    m_remotePathEdit->setEnabled(online);
+    m_remoteUpBtn->setEnabled(online);
+    m_remoteRefreshBtn->setEnabled(online);
+    if (!online) {
+        m_remoteModel->setEntries({});
+        m_remotePath.clear();
+        m_remotePathEdit->clear();
+    }
+    updateCounts();
+}
+
+void MainWindow::updateCounts()
+{
+    const int localCount = m_localModel ? qMax(0, m_localModel->rowCount() - 1) : 0;
+    const int remoteCount = m_connected && m_remoteModel ? qMax(0, m_remoteModel->rowCount() - (m_remotePath != "/" ? 1 : 0)) : 0;
+    m_countLabel->setText(QStringLiteral("本地 %1 项 · 远程 %2 项").arg(localCount).arg(remoteCount));
+}
+
+void MainWindow::setStatus(const QString& text)
+{
+    m_statusLabel->setText(text);
+}
+
+void MainWindow::appendLog(const QString& line)
+{
+    if (!m_log)
+        return;
+    m_log->appendPlainText(QStringLiteral("[%1] %2").arg(QTime::currentTime().toString("HH:mm:ss"), line));
+}
+
+void MainWindow::onLog(const QString& line)
+{
+    appendLog(line);
+}
+
+void MainWindow::onConnect()
+{
+    ConnectDialog dialog(&m_settings, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    m_connecting = true;
+    updateConnectionState();
+    setStatus(QStringLiteral("正在连接 %1@%2 …").arg(dialog.user(), dialog.host()));
+
+    SshTask task;
+    task.kind = SshTask::Connect;
+    task.host = dialog.host();
+    task.port = dialog.port();
+    task.user = dialog.user();
+    task.password = dialog.password();
+    m_worker->enqueue(task);
+}
+
+void MainWindow::onConnected(const QString& home, const QString& fingerprint)
+{
+    m_connecting = false;
+    m_connected = true;
+
+    const QString host = m_settings.value("profile/host").toString();
+    const QString key = QStringLiteral("hostkey/") + host;
+    const QString saved = m_settings.value(key).toString();
+
+    if (saved.isEmpty()) {
+        m_settings.setValue(key, fingerprint);
+    } else if (saved != fingerprint) {
+        const auto answer = QMessageBox::warning(
+            this, QStringLiteral("主机指纹变化"),
+            QStringLiteral("服务器 %1 的主机指纹与本机记录不一致。\n\n本机记录：%2\n当前指纹：%3\n\n"
+                           "可能是服务器重装系统，也可能是网络被劫持。是否继续连接？")
+                .arg(host, saved, fingerprint),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes) {
+            SshTask task;
+            task.kind = SshTask::Disconnect;
+            m_worker->enqueue(task);
+            m_connected = false;
+            updateConnectionState();
+            setStatus(QStringLiteral("已取消连接：主机指纹不匹配"));
+            return;
+        }
+        m_settings.setValue(key, fingerprint);
+    }
+
+    updateConnectionState();
+    setStatus(QStringLiteral("已连接 %1@%2").arg(m_settings.value("profile/user").toString(), host));
+    appendLog(QStringLiteral("远程主目录：%1").arg(home));
+    loadRemote(home);
+}
+
+void MainWindow::onConnectFailed(const QString& error)
+{
+    m_connecting = false;
+    m_connected = false;
+    updateConnectionState();
+    setStatus(QStringLiteral("连接失败"));
+    appendLog(QStringLiteral("连接失败：%1").arg(error));
+    QMessageBox::critical(this, QStringLiteral("连接失败"), error);
+}
+
+void MainWindow::onDisconnect()
+{
+    if (!m_connected && !m_connecting)
+        return;
+    SshTask task;
+    task.kind = SshTask::Disconnect;
+    m_worker->enqueue(task);
+    m_connected = false;
+    m_connecting = false;
+    updateConnectionState();
+    setStatus(QStringLiteral("已断开连接"));
+}
+
+void MainWindow::onUpload()
+{
+    if (!m_connected)
+        return;
+    QStringList paths;
+    for (const Entry& e : withoutParentRows(m_localView->selectedEntries()))
+        paths.append(e.path);
+    if (paths.isEmpty()) {
+        setStatus(QStringLiteral("请先在左侧选择要上传的文件或文件夹"));
+        return;
+    }
+    uploadPaths(paths);
+}
+
+void MainWindow::onDownload()
+{
+    if (!m_connected)
+        return;
+    QStringList paths;
+    for (const Entry& e : withoutParentRows(m_remoteView->selectedEntries()))
+        paths.append(e.path);
+    if (paths.isEmpty()) {
+        setStatus(QStringLiteral("请先在右侧选择要下载的文件或文件夹"));
+        return;
+    }
+    downloadPaths(paths);
+}
+
+void MainWindow::uploadPaths(const QStringList& localPaths, const QString& targetDir)
+{
+    if (!m_connected || localPaths.isEmpty()) {
+        if (!m_connected)
+            setStatus(QStringLiteral("尚未连接服务器，无法上传"));
+        return;
+    }
+    const QString remoteDir = targetDir.isEmpty() ? m_remotePath : targetDir;
+    SshTask task;
+    task.kind = SshTask::Upload;
+    task.items = localPaths;
+    task.remoteDir = remoteDir;
+    // 按住 Shift 上传 = 强制覆盖，不做续传/跳过判断
+    task.forceOverwrite = QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+    m_worker->enqueue(task);
+    setStatus(task.forceOverwrite
+                  ? QStringLiteral("正在覆盖上传 %1 个项目到 %2 …").arg(localPaths.size()).arg(remoteDir)
+                  : QStringLiteral("正在上传 %1 个项目到 %2 …").arg(localPaths.size()).arg(remoteDir));
+}
+
+void MainWindow::downloadPaths(const QStringList& remotePaths, const QString& targetDir)
+{
+    if (!m_connected || remotePaths.isEmpty())
+        return;
+    const QString localDir = targetDir.isEmpty() ? m_localPath : targetDir;
+    SshTask task;
+    task.kind = SshTask::Download;
+    task.items = remotePaths;
+    task.localDir = localDir;
+    // 按住 Shift 下载 = 强制覆盖，不做续传/跳过判断
+    task.forceOverwrite = QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+    m_worker->enqueue(task);
+    setStatus(task.forceOverwrite
+                  ? QStringLiteral("正在覆盖下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(localDir)
+                  : QStringLiteral("正在下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(QDir::toNativeSeparators(localDir)));
+}
+
+void MainWindow::onLocalActivated(const Entry& entry)
+{
+    if (entry.isDir)
+        loadLocal(entry.path);
+    else
+        QDesktopServices::openUrl(QUrl::fromLocalFile(entry.path));
+}
+
+void MainWindow::onRemoteActivated(const Entry& entry)
+{
+    if (!m_connected)
+        return;
+    if (entry.isDir)
+        loadRemote(entry.path);
+    else
+        downloadPaths({ entry.path });
+}
+
+void MainWindow::onDroppedOnRemote(const QStringList& paths, bool fromRemote, const QString& targetDir)
+{
+    if (!m_connected) {
+        setStatus(QStringLiteral("尚未连接服务器，无法上传"));
+        return;
+    }
+    const QString remoteDir = targetDir.isEmpty() ? m_remotePath : targetDir;
+
+    if (fromRemote) {
+        SshTask task;
+        task.kind = SshTask::Move;
+        task.items = paths;
+        task.remoteDir = remoteDir;
+        m_worker->enqueue(task);
+        return;
+    }
+    uploadPaths(paths, remoteDir);
+}
+
+void MainWindow::onDroppedOnLocal(const QStringList& remotePaths, const QString& targetDir)
+{
+    downloadPaths(remotePaths, targetDir);
+}
+
+void MainWindow::onNewFolder()
+{
+    FileView* view = activeView();
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, QStringLiteral("新建文件夹"), QStringLiteral("文件夹名称："),
+                                               QLineEdit::Normal, QStringLiteral("新建文件夹"), &ok)
+                             .trimmed();
+    if (!ok || name.isEmpty())
+        return;
+
+    if (view == m_remoteView) {
+        if (!m_connected)
+            return;
+        SshTask task;
+        task.kind = SshTask::Mkdir;
+        task.path = SshSession::joinRemote(m_remotePath, name);
+        m_worker->enqueue(task);
+    } else {
+        QDir dir(m_localPath);
+        if (!dir.mkdir(name))
+            QMessageBox::warning(this, QStringLiteral("新建失败"), QStringLiteral("无法创建文件夹：%1").arg(name));
+        loadLocal(m_localPath);
+    }
+}
+
+void MainWindow::onNewFile()
+{
+    FileView* view = activeView();
+    bool ok = false;
+    QString name = QInputDialog::getText(this, QStringLiteral("新建文件"), QStringLiteral("文件名："),
+                                         QLineEdit::Normal, QStringLiteral("新建文件.txt"), &ok)
+                       .trimmed();
+    if (!ok || name.isEmpty())
+        return;
+    // 只允许文件名，不含目录分隔符
+    name.replace('/', '_');
+    name.replace('\\', '_');
+
+    if (view == m_remoteView) {
+        if (!m_connected)
+            return;
+        SshTask task;
+        task.kind = SshTask::NewFile;
+        task.path = SshSession::joinRemote(m_remotePath, name);
+        m_worker->enqueue(task);
+    } else {
+        QFile file(QDir(m_localPath).filePath(name));
+        if (file.exists()) {
+            QMessageBox::warning(this, QStringLiteral("新建失败"), QStringLiteral("文件已存在：%1").arg(name));
+            return;
+        }
+        if (!file.open(QIODevice::WriteOnly)) {
+            QMessageBox::warning(this, QStringLiteral("新建失败"), QStringLiteral("无法创建文件：%1").arg(name));
+            return;
+        }
+        file.close();
+        appendLog(QStringLiteral("已创建本地文件 %1").arg(name));
+        loadLocal(m_localPath);
+    }
+}
+
+void MainWindow::onCut()
+{
+    if (activeView() != m_remoteView) {
+        setStatus(QStringLiteral("剪切/移动用于服务器文件，本地请直接拖动"));
+        return;
+    }
+    QVector<Entry> selection = withoutParentRows(m_remoteView->selectedEntries());
+    if (selection.isEmpty()) {
+        setStatus(QStringLiteral("请先在右侧选择要移动的文件或文件夹"));
+        return;
+    }
+    m_remoteClipboard.clear();
+    for (const Entry& e : selection)
+        m_remoteClipboard.append(e.path);
+    updateConnectionState();
+    setStatus(QStringLiteral("已剪切 %1 项，请进入目标目录后右键“粘贴到当前目录”").arg(m_remoteClipboard.size()));
+}
+
+void MainWindow::onPaste()
+{
+    if (!m_connected)
+        return;
+    if (m_remoteClipboard.isEmpty()) {
+        setStatus(QStringLiteral("剪贴板为空：请先在右侧右键“剪切”要移动的项目"));
+        return;
+    }
+    SshTask task;
+    task.kind = SshTask::Move;
+    task.items = m_remoteClipboard;
+    task.remoteDir = m_remotePath;
+    m_worker->enqueue(task);
+    m_remoteClipboard.clear();
+    updateConnectionState();
+    setStatus(QStringLiteral("正在移动到 %1 …").arg(m_remotePath));
+}
+
+void MainWindow::onRename()
+{
+    FileView* view = activeView();
+    const QVector<Entry> selection = withoutParentRows(view->selectedEntries());
+    if (selection.size() != 1) {
+        setStatus(QStringLiteral("请选择一个项目后再重命名"));
+        return;
+    }
+    const Entry entry = selection.first();
+
+    bool ok = false;
+    const QString newName = QInputDialog::getText(this, QStringLiteral("重命名"), QStringLiteral("新名称："),
+                                                  QLineEdit::Normal, entry.name, &ok)
+                                .trimmed();
+    if (!ok || newName.isEmpty() || newName == entry.name)
+        return;
+
+    if (view == m_remoteView) {
+        SshTask task;
+        task.kind = SshTask::Rename;
+        task.path = entry.path;
+        task.path2 = SshSession::joinRemote(SshSession::parentRemote(entry.path), newName);
+        m_worker->enqueue(task);
+    } else {
+        QDir dir(QFileInfo(entry.path).absolutePath());
+        if (!dir.rename(entry.name, newName))
+            QMessageBox::warning(this, QStringLiteral("重命名失败"), newName);
+        loadLocal(m_localPath);
+    }
+}
+
+void MainWindow::onDelete()
+{
+    FileView* view = activeView();
+    const QVector<Entry> selection = withoutParentRows(view->selectedEntries());
+    if (selection.isEmpty()) {
+        setStatus(QStringLiteral("请先选择要删除的项目"));
+        return;
+    }
+    const bool remote = (view == m_remoteView);
+    if (remote && !m_connected)
+        return;
+
+    const auto answer = QMessageBox::question(
+        this, QStringLiteral("确认删除"),
+        QStringLiteral("确定要删除%1上的 %2 个项目吗？此操作不可恢复。")
+            .arg(remote ? QStringLiteral("服务器") : QStringLiteral("本地"))
+            .arg(selection.size()),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+        return;
+
+    if (remote) {
+        QStringList paths;
+        for (const Entry& e : selection)
+            paths.append(e.path);
+        SshTask task;
+        task.kind = SshTask::Remove;
+        task.items = paths;
+        m_worker->enqueue(task);
+    } else {
+        for (const Entry& e : selection)
+            removeLocalPath(e.path);
+        loadLocal(m_localPath);
+        appendLog(QStringLiteral("已删除本地 %1 个项目").arg(selection.size()));
+    }
+}
+
+void MainWindow::onRefresh()
+{
+    if (activeView() == m_remoteView) {
+        if (m_connected)
+            loadRemote(m_remotePath);
+    } else {
+        loadLocal(m_localPath);
+    }
+}
+
+void MainWindow::onGoUp()
+{
+    if (activeView() == m_remoteView) {
+        if (m_connected)
+            loadRemote(SshSession::parentRemote(m_remotePath));
+    } else {
+        QDir dir(m_localPath);
+        if (dir.cdUp())
+            loadLocal(dir.absolutePath());
+    }
+}
+
+void MainWindow::chooseLocalFolder()
+{
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, QStringLiteral("选择本地文件夹"), m_localPath,
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+    if (!dir.isEmpty())
+        loadLocal(dir);
+}
+
+FileView* MainWindow::activeView() const
+{
+    if (m_activeView)
+        return m_activeView;
+    return m_localView;
+}
+
+void MainWindow::showContextMenu(FileView* view, const QPoint& pos)
+{
+    m_activeView = view;
+    QMenu menu(this);
+
+    if (view == m_remoteView) {
+        menu.addAction(m_actDownload);
+        menu.addSeparator();
+        menu.addAction(m_actCut);
+        menu.addAction(m_actPaste);
+        menu.addSeparator();
+        menu.addAction(m_actNewFolder);
+        menu.addAction(m_actNewFile);
+        menu.addAction(m_actRename);
+        menu.addAction(m_actDelete);
+        menu.addSeparator();
+        menu.addAction(m_actRefresh);
+    } else {
+        menu.addAction(m_actUpload);
+        menu.addSeparator();
+        menu.addAction(m_actNewFolder);
+        menu.addAction(m_actNewFile);
+        menu.addAction(m_actRename);
+        menu.addAction(m_actDelete);
+        menu.addSeparator();
+        menu.addAction(m_actRefresh);
+        QAction* browse = menu.addAction(QIcon(":/icons/browse.svg"), QStringLiteral("浏览文件夹…"));
+        connect(browse, &QAction::triggered, this, &MainWindow::chooseLocalFolder);
+        QAction* open = menu.addAction(QStringLiteral("在资源管理器中打开"));
+        connect(open, &QAction::triggered, this, [this] {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(m_localPath));
+        });
+    }
+    menu.exec(view->viewport()->mapToGlobal(pos));
+}
+
+void MainWindow::onOpFailed(const QString& error)
+{
+    setStatus(QStringLiteral("操作失败：%1").arg(error));
+    appendLog(QStringLiteral("错误：%1").arg(error));
+}
+
+void MainWindow::onOpDone(const QString& summary, bool refreshRemote, bool refreshLocal)
+{
+    setStatus(summary);
+    appendLog(summary);
+    if (refreshRemote && m_connected)
+        loadRemote(m_remotePath);
+    if (refreshLocal)
+        loadLocal(m_localPath);
+}
+
+void MainWindow::onTransferBegin(const QString& label, qint64 total)
+{
+    m_progress->setRange(0, 1000);
+    m_progress->setValue(total > 0 ? 0 : 0);
+    m_progress->setFormat(QStringLiteral("0 B / %1").arg(EntryTableModel::formatSize(total)));
+    m_transferLabel->setText(label);
+    m_cancelBtn->setEnabled(true);
+    appendLog(QStringLiteral("%1（共 %2）").arg(label, EntryTableModel::formatSize(total)));
+}
+
+void MainWindow::onTransferFile(const QString& name)
+{
+    m_transferLabel->setText(QStringLiteral("正在传输：%1").arg(name));
+}
+
+void MainWindow::onTransferProgress(qint64 done, qint64 total)
+{
+    const int percent = total > 0 ? int(done * 1000 / total) : 0;
+    m_progress->setValue(percent);
+    QString text = QStringLiteral("%1 / %2")
+                       .arg(EntryTableModel::formatSize(done), EntryTableModel::formatSize(total));
+    if (total > 0)
+        text += QStringLiteral("  %1%").arg(done * 100 / total);
+    m_progress->setFormat(text);
+}
+
+void MainWindow::onTransferEnd(bool ok)
+{
+    m_cancelBtn->setEnabled(false);
+    if (ok) {
+        m_progress->setValue(1000);
+        m_transferLabel->setText(QStringLiteral("传输完成"));
+    } else {
+        m_transferLabel->setText(QStringLiteral("传输被中断"));
+    }
+}

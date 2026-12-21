@@ -1,0 +1,152 @@
+#include "entrytablemodel.h"
+
+#include <QApplication>
+#include <QColor>
+#include <QStyle>
+#include <algorithm>
+
+EntryTableModel::EntryTableModel(bool remote, QObject* parent)
+    : QAbstractTableModel(parent), m_remote(remote)
+{
+    QStyle* s = QApplication::style();
+    m_dirIcon = s->standardIcon(QStyle::SP_DirIcon);
+    m_fileIcon = s->standardIcon(QStyle::SP_FileIcon);
+}
+
+int EntryTableModel::rowCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : m_entries.size();
+}
+
+int EntryTableModel::columnCount(const QModelIndex& parent) const
+{
+    return parent.isValid() ? 0 : ColumnCount;
+}
+
+QString EntryTableModel::formatSize(qint64 bytes)
+{
+    if (bytes < 1024)
+        return QString("%1 B").arg(bytes);
+    static const char* units[] = { "KB", "MB", "GB", "TB" };
+    double v = bytes / 1024.0;
+    int i = 0;
+    while (v >= 1024.0 && i < 3) {
+        v /= 1024.0;
+        ++i;
+    }
+    return QString::number(v, 'f', v >= 100 ? 0 : 1) + " " + units[i];
+}
+
+const Entry& EntryTableModel::entryAt(int row) const
+{
+    return m_entries.at(row);
+}
+
+int EntryTableModel::rowOfPath(const QString& path) const
+{
+    for (int i = 0; i < m_entries.size(); ++i) {
+        if (m_entries.at(i).path == path)
+            return i;
+    }
+    return -1;
+}
+
+QVariant EntryTableModel::data(const QModelIndex& index, int role) const
+{
+    if (!index.isValid() || index.row() >= m_entries.size())
+        return QVariant();
+
+    const Entry& e = m_entries.at(index.row());
+
+    switch (role) {
+    case Qt::DisplayRole:
+        switch (index.column()) {
+        case NameColumn:
+            return e.isParent ? QStringLiteral("..") : e.name;
+        case SizeColumn:
+            return e.isDir ? QString() : formatSize(e.size);
+        case TimeColumn:
+            return e.modified.isValid() ? e.modified.toString("yyyy-MM-dd HH:mm") : QString();
+        case PermsColumn:
+            return e.perms;
+        default:
+            break;
+        }
+        break;
+    case Qt::DecorationRole:
+        if (index.column() == NameColumn) {
+            if (e.isParent)
+                return m_dirIcon;
+            return e.isDir ? m_dirIcon : m_fileIcon;
+        }
+        break;
+    case Qt::TextAlignmentRole:
+        if (index.column() == SizeColumn)
+            return int(Qt::AlignRight | Qt::AlignVCenter);
+        if (index.column() == TimeColumn || index.column() == PermsColumn)
+            return int(Qt::AlignCenter);
+        return int(Qt::AlignLeft | Qt::AlignVCenter);
+    case Qt::ForegroundRole:
+        if (e.isParent)
+            return QColor("#7b8794");
+        break;
+    case Qt::ToolTipRole:
+        return e.isParent ? QStringLiteral("返回上级目录") : e.path;
+    default:
+        break;
+    }
+    return QVariant();
+}
+
+QVariant EntryTableModel::headerData(int section, Qt::Orientation orientation, int role) const
+{
+    if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
+        return QVariant();
+    switch (section) {
+    case NameColumn:
+        return QStringLiteral("名称");
+    case SizeColumn:
+        return QStringLiteral("大小");
+    case TimeColumn:
+        return QStringLiteral("修改时间");
+    case PermsColumn:
+        return m_remote ? QStringLiteral("权限") : QStringLiteral("属性");
+    default:
+        return QVariant();
+    }
+}
+
+void EntryTableModel::sort(int column, Qt::SortOrder order)
+{
+    beginResetModel();
+    std::stable_sort(m_entries.begin(), m_entries.end(), [=](const Entry& a, const Entry& b) {
+        if (a.isParent != b.isParent)
+            return a.isParent; // ".." 始终在最前
+        if (a.isDir != b.isDir)
+            return a.isDir; // 目录优先
+        bool less = false;
+        switch (column) {
+        case SizeColumn:
+            less = a.size < b.size;
+            break;
+        case TimeColumn:
+            less = a.modified < b.modified;
+            break;
+        case PermsColumn:
+            less = a.perms < b.perms;
+            break;
+        default:
+            less = a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+            break;
+        }
+        return order == Qt::AscendingOrder ? less : !less;
+    });
+    endResetModel();
+}
+
+void EntryTableModel::setEntries(const QVector<Entry>& entries)
+{
+    beginResetModel();
+    m_entries = entries;
+    endResetModel();
+}
