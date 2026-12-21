@@ -15,6 +15,7 @@
 #include <QUrl>
 
 #include "entrytablemodel.h"
+#include "i18n.h"
 
 const char* const kRemoteMimeType = "application/x-filebridge-remote";
 
@@ -157,7 +158,7 @@ void FileView::startDrag(Qt::DropActions supportedActions)
     drag->setMimeData(mime);
 
     // 拖动时显示项目数量的小气泡
-    const QString text = QString("%1 个项目").arg(paths.size());
+    const QString text = I18n::t("%1 个项目").arg(paths.size());
     QFont font = QApplication::font();
     font.setPointSizeF(9);
     QFontMetrics metrics(font);

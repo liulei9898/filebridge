@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QCursor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -21,6 +22,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSplitter>
@@ -48,6 +50,7 @@
 
 #include "connectdialog.h"
 #include "entrytablemodel.h"
+#include "i18n.h"
 #include "theme.h"
 #include "fileview.h"
 #include "sftpsession.h"
@@ -100,7 +103,7 @@ MainWindow::MainWindow(QWidget* parent)
     loadLocal(lastLocal.isEmpty() ? QDir::homePath() : lastLocal);
     updateConnectionState();
 
-    appendLog(QStringLiteral("就绪：请点击“连接”登录服务器"));
+    appendLog(I18n::t("就绪：请点击“连接”登录服务器"));
 }
 
 MainWindow::~MainWindow()
@@ -136,12 +139,12 @@ void MainWindow::buildTray()
         return;
 
     m_tray = new QSystemTrayIcon(QIcon(":/icons/app.ico"), this);
-    m_tray->setToolTip(QStringLiteral("FileBridge 文件桥 · 服务器文件传输"));
+    m_tray->setToolTip(I18n::t("FileBridge 文件桥 · 服务器文件传输"));
 
     auto* menu = new QMenu(this);
-    QAction* showAct = menu->addAction(QStringLiteral("显示主窗口"));
+    QAction* showAct = menu->addAction(I18n::t("显示主窗口"));
     menu->addSeparator();
-    QAction* quitAct = menu->addAction(QStringLiteral("退出"));
+    QAction* quitAct = menu->addAction(I18n::t("退出"));
     connect(showAct, &QAction::triggered, this, &MainWindow::restoreFromTray);
     connect(quitAct, &QAction::triggered, qApp, &QApplication::quit);
     m_tray->setContextMenu(menu);
@@ -162,17 +165,39 @@ void MainWindow::applyTheme(bool dark)
     qApp->setStyleSheet(Theme::styleSheet());
     refreshIcons();
     applyDarkTitleBar();
-    setStatus(dark ? QStringLiteral("已切换到深色皮肤") : QStringLiteral("已切换到浅色皮肤"));
+    setStatus(dark ? I18n::t("已切换到深色皮肤") : I18n::t("已切换到浅色皮肤"));
+}
+
+void MainWindow::switchLanguage(const QString& code)
+{
+    if (code.isEmpty() || code == I18n::language())
+        return;
+
+    QSettings settings;
+    settings.setValue("ui/language", code);
+    settings.sync();
+
+    setStatus(I18n::t("切换语言后程序会自动重启"));
+    restartApp();
+}
+
+// 语言在界面构建时一次性生效，切换后重启进程最省事也最可靠
+void MainWindow::restartApp()
+{
+    const QString exe = QCoreApplication::applicationFilePath();
+    InstanceGuard::release(); // 先放掉单实例互斥体，否则新进程会立即退出
+    QProcess::startDetached(exe, QStringList());
+    QCoreApplication::quit();
 }
 
 void MainWindow::refreshIcons()
 {
     const QList<QAction*> actions { m_actConnect, m_actDisconnect, m_actUpload, m_actDownload,
                                     m_actNewFolder, m_actNewFile, m_actRename, m_actDelete,
-                                    m_actRefresh, m_actUp, m_actLog, m_actTheme };
+                                    m_actRefresh, m_actUp, m_actLog, m_actTheme, m_actLanguage };
     const QList<QString> names { "connect", "disconnect", "upload", "download",
                                  "newfolder", "newfile", "rename", "delete",
-                                 "refresh", "up", "log", "theme" };
+                                 "refresh", "up", "log", "theme", "language" };
     for (int i = 0; i < actions.size() && i < names.size(); ++i) {
         if (actions.at(i))
             actions.at(i)->setIcon(Theme::icon(names.at(i)));
@@ -217,8 +242,8 @@ void MainWindow::hideToTray()
     hide();
     if (!m_trayHintShown) {
         m_trayHintShown = true;
-        m_tray->showMessage(QStringLiteral("FileBridge 仍在后台运行"),
-                            QStringLiteral("已最小化到托盘，双击图标可恢复窗口。"),
+        m_tray->showMessage(I18n::t("FileBridge 仍在后台运行"),
+                            I18n::t("已最小化到托盘，双击图标可恢复窗口。"),
                             QSystemTrayIcon::Information, 3000);
     }
 }
@@ -248,7 +273,7 @@ void MainWindow::migrateLegacySettings()
 
 void MainWindow::buildUi()
 {
-    setWindowTitle(QStringLiteral("FileBridge 文件桥 · 服务器文件传输"));
+    setWindowTitle(I18n::t("FileBridge 文件桥 · 服务器文件传输"));
     setWindowIcon(QIcon(":/icons/app.ico"));
     resize(1220, 780);
 
@@ -288,7 +313,7 @@ void MainWindow::buildUi()
     hbox->setContentsMargins(12, 8, 12, 8);
     hbox->setSpacing(12);
 
-    m_transferLabel = new QLabel(QStringLiteral("就绪"), transferBar);
+    m_transferLabel = new QLabel(I18n::t("就绪"), transferBar);
     m_transferLabel->setObjectName("transferLabel");
     m_transferLabel->setMinimumWidth(210);
     hbox->addWidget(m_transferLabel);
@@ -302,7 +327,7 @@ void MainWindow::buildUi()
 
     m_cancelBtn = new QToolButton(transferBar);
     m_cancelBtn->setObjectName("cancelButton");
-    m_cancelBtn->setText(QStringLiteral("取消"));
+    m_cancelBtn->setText(I18n::t("取消"));
     m_cancelBtn->setIcon(Theme::icon("cancel"));
     m_cancelBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_cancelBtn->setEnabled(false);
@@ -310,7 +335,7 @@ void MainWindow::buildUi()
         if (m_worker)
             m_worker->requestCancel();
         m_cancelBtn->setEnabled(false);
-        setStatus(QStringLiteral("正在取消当前传输…"));
+        setStatus(I18n::t("正在取消当前传输…"));
     });
     hbox->addWidget(m_cancelBtn);
 
@@ -318,7 +343,7 @@ void MainWindow::buildUi()
     applyShadow(transferBar);
     setCentralWidget(central);
 
-    m_statusLabel = new QLabel(QStringLiteral("未连接"), this);
+    m_statusLabel = new QLabel(I18n::t("未连接"), this);
     m_countLabel = new QLabel(this);
     m_countLabel->setObjectName("countLabel");
     statusBar()->addWidget(m_statusLabel, 1);
@@ -326,7 +351,7 @@ void MainWindow::buildUi()
     statusBar()->setSizeGripEnabled(true);
 
     // 日志面板
-    m_logDock = new QDockWidget(QStringLiteral("传输日志"), this);
+    m_logDock = new QDockWidget(I18n::t("传输日志"), this);
     m_logDock->setObjectName("logDock");
     m_logDock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::RightDockWidgetArea);
     m_log = new QPlainTextEdit(m_logDock);
@@ -345,7 +370,7 @@ void MainWindow::buildUi()
 
 void MainWindow::buildToolbar()
 {
-    auto* toolbar = new QToolBar(QStringLiteral("主工具栏"), this);
+    auto* toolbar = new QToolBar(I18n::t("主工具栏"), this);
     toolbar->setObjectName("mainToolBar");
     toolbar->setMovable(false);
     toolbar->setFloatable(false);
@@ -353,41 +378,41 @@ void MainWindow::buildToolbar()
     toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
     addToolBar(Qt::TopToolBarArea, toolbar);
 
-    m_actConnect = new QAction(Theme::icon("connect"), QStringLiteral("连接"), this);
-    m_actConnect->setToolTip(QStringLiteral("连接远程服务器 (Ctrl+N)"));
+    m_actConnect = new QAction(Theme::icon("connect"), I18n::t("连接"), this);
+    m_actConnect->setToolTip(I18n::t("连接远程服务器 (Ctrl+N)"));
     m_actConnect->setShortcut(QKeySequence("Ctrl+N"));
 
-    m_actDisconnect = new QAction(Theme::icon("disconnect"), QStringLiteral("断开"), this);
-    m_actDisconnect->setToolTip(QStringLiteral("断开当前连接"));
+    m_actDisconnect = new QAction(Theme::icon("disconnect"), I18n::t("断开"), this);
+    m_actDisconnect->setToolTip(I18n::t("断开当前连接"));
 
-    m_actUpload = new QAction(Theme::icon("upload"), QStringLiteral("上传"), this);
-    m_actUpload->setToolTip(QStringLiteral("把左侧选中的文件/文件夹上传到当前远程目录 (Ctrl+U)\n按住 Shift 点击 = 强制覆盖"));
+    m_actUpload = new QAction(Theme::icon("upload"), I18n::t("上传"), this);
+    m_actUpload->setToolTip(I18n::t("把左侧选中的文件/文件夹上传到当前远程目录 (Ctrl+U)\n按住 Shift 点击 = 强制覆盖"));
     m_actUpload->setShortcut(QKeySequence("Ctrl+U"));
 
-    m_actDownload = new QAction(Theme::icon("download"), QStringLiteral("下载"), this);
-    m_actDownload->setToolTip(QStringLiteral("把右侧选中的文件/文件夹下载到当前本地目录 (Ctrl+D)\n按住 Shift 点击 = 强制覆盖"));
+    m_actDownload = new QAction(Theme::icon("download"), I18n::t("下载"), this);
+    m_actDownload->setToolTip(I18n::t("把右侧选中的文件/文件夹下载到当前本地目录 (Ctrl+D)\n按住 Shift 点击 = 强制覆盖"));
     m_actDownload->setShortcut(QKeySequence("Ctrl+D"));
 
-    m_actNewFolder = new QAction(Theme::icon("newfolder"), QStringLiteral("新建文件夹"), this);
-    m_actNewFolder->setToolTip(QStringLiteral("在当前目录新建文件夹"));
-    m_actNewFile = new QAction(Theme::icon("newfile"), QStringLiteral("新建文件"), this);
-    m_actNewFile->setToolTip(QStringLiteral("在当前目录新建一个空文件"));
-    m_actCut = new QAction(QStringLiteral("剪切"), this);
-    m_actCut->setToolTip(QStringLiteral("剪切远程文件/文件夹，再到目标目录粘贴即完成移动"));
-    m_actPaste = new QAction(QStringLiteral("粘贴到当前目录"), this);
-    m_actRename = new QAction(Theme::icon("rename"), QStringLiteral("重命名"), this);
-    m_actRename->setToolTip(QStringLiteral("重命名选中的文件/文件夹"));
-    m_actDelete = new QAction(Theme::icon("delete"), QStringLiteral("删除"), this);
-    m_actDelete->setToolTip(QStringLiteral("删除选中的文件/文件夹（文件夹递归删除）"));
-    m_actRefresh = new QAction(Theme::icon("refresh"), QStringLiteral("刷新"), this);
+    m_actNewFolder = new QAction(Theme::icon("newfolder"), I18n::t("新建文件夹"), this);
+    m_actNewFolder->setToolTip(I18n::t("在当前目录新建文件夹"));
+    m_actNewFile = new QAction(Theme::icon("newfile"), I18n::t("新建文件"), this);
+    m_actNewFile->setToolTip(I18n::t("在当前目录新建一个空文件"));
+    m_actCut = new QAction(I18n::t("剪切"), this);
+    m_actCut->setToolTip(I18n::t("剪切远程文件/文件夹，再到目标目录粘贴即完成移动"));
+    m_actPaste = new QAction(I18n::t("粘贴到当前目录"), this);
+    m_actRename = new QAction(Theme::icon("rename"), I18n::t("重命名"), this);
+    m_actRename->setToolTip(I18n::t("重命名选中的文件/文件夹"));
+    m_actDelete = new QAction(Theme::icon("delete"), I18n::t("删除"), this);
+    m_actDelete->setToolTip(I18n::t("删除选中的文件/文件夹（文件夹递归删除）"));
+    m_actRefresh = new QAction(Theme::icon("refresh"), I18n::t("刷新"), this);
     m_actRefresh->setShortcut(QKeySequence("F5"));
-    m_actRefresh->setToolTip(QStringLiteral("刷新当前目录 (F5)"));
-    m_actUp = new QAction(Theme::icon("up"), QStringLiteral("上级目录"), this);
-    m_actUp->setToolTip(QStringLiteral("返回上级目录"));
+    m_actRefresh->setToolTip(I18n::t("刷新当前目录 (F5)"));
+    m_actUp = new QAction(Theme::icon("up"), I18n::t("上级目录"), this);
+    m_actUp->setToolTip(I18n::t("返回上级目录"));
 
-    m_actLog = new QAction(Theme::icon("log"), QStringLiteral("日志"), this);
+    m_actLog = new QAction(Theme::icon("log"), I18n::t("日志"), this);
     m_actLog->setCheckable(true);
-    m_actLog->setToolTip(QStringLiteral("显示/隐藏传输日志"));
+    m_actLog->setToolTip(I18n::t("显示/隐藏传输日志"));
     m_actLog->setChecked(false);
     connect(m_actLog, &QAction::toggled, this, [this](bool checked) {
         if (m_logDock)
@@ -410,10 +435,30 @@ void MainWindow::buildToolbar()
     toolbar->addSeparator();
     toolbar->addAction(m_actLog);
 
-    m_actTheme = new QAction(Theme::icon("theme"), QStringLiteral("皮肤"), this);
-    m_actTheme->setToolTip(QStringLiteral("切换深色/浅色皮肤"));
+    m_actTheme = new QAction(Theme::icon("theme"), I18n::t("皮肤"), this);
+    m_actTheme->setToolTip(I18n::t("切换深色/浅色皮肤"));
     connect(m_actTheme, &QAction::triggered, this, [this] { applyTheme(!Theme::isDark()); });
     toolbar->addAction(m_actTheme);
+
+    m_actLanguage = new QAction(Theme::icon("language"), I18n::t("语言"), this);
+    m_actLanguage->setToolTip(I18n::t("切换语言后程序会自动重启"));
+    {
+        auto* langMenu = new QMenu(this);
+        for (const QString& code : I18n::available()) {
+            QAction* item = langMenu->addAction(I18n::nameOf(code));
+            item->setCheckable(true);
+            item->setChecked(code == I18n::language());
+            item->setData(code);
+            connect(item, &QAction::triggered, this, [this, code] { switchLanguage(code); });
+        }
+        m_actLanguage->setMenu(langMenu);
+        // 工具栏按钮默认是 DelayedPopup，这里改成点击即弹出语言列表
+        connect(m_actLanguage, &QAction::triggered, this, [this] {
+            if (QMenu* menu = m_actLanguage->menu())
+                menu->popup(QCursor::pos());
+        });
+    }
+    toolbar->addAction(m_actLanguage);
 
     // 左端品牌区
     auto* brand = new QWidget(toolbar);
@@ -424,7 +469,7 @@ void MainWindow::buildToolbar()
     logo->setPixmap(QIcon(":/icons/app.ico").pixmap(22, 22));
     auto* brandTitle = new QLabel(QStringLiteral("FileBridge"), brand);
     brandTitle->setObjectName("brandTitle");
-    auto* brandSub = new QLabel(QStringLiteral("文件桥"), brand);
+    auto* brandSub = new QLabel(I18n::t("文件桥"), brand);
     brandSub->setObjectName("brandSub");
     brandLayout->addWidget(logo);
     brandLayout->addWidget(brandTitle);
@@ -469,18 +514,18 @@ QWidget* MainWindow::buildEmptyState(QWidget* parent)
     m_emptyIcon = icon;
     layout->addWidget(icon);
 
-    auto* title = new QLabel(QStringLiteral("尚未连接服务器"), page);
+    auto* title = new QLabel(I18n::t("尚未连接服务器"), page);
     title->setObjectName("emptyTitle");
     title->setAlignment(Qt::AlignCenter);
     layout->addWidget(title);
 
-    auto* hint = new QLabel(QStringLiteral("填写主机地址与账号后，即可在线浏览、上传与下载文件"), page);
+    auto* hint = new QLabel(I18n::t("填写主机地址与账号后，即可在线浏览、上传与下载文件"), page);
     hint->setObjectName("emptyHint");
     hint->setAlignment(Qt::AlignCenter);
     layout->addWidget(hint);
 
     layout->addSpacing(6);
-    auto* btn = new QPushButton(QStringLiteral("连接服务器"), page);
+    auto* btn = new QPushButton(I18n::t("连接服务器"), page);
     btn->setObjectName("primaryButton");
     btn->setCursor(Qt::PointingHandCursor);
     btn->setFixedWidth(132);
@@ -510,14 +555,14 @@ QWidget* MainWindow::buildPanel(bool remote)
     headerLayout->setContentsMargins(10, 7, 8, 7);
     headerLayout->setSpacing(6);
 
-    auto* title = new QLabel(remote ? QStringLiteral("远程服务器") : QStringLiteral("本地电脑"), header);
+    auto* title = new QLabel(remote ? I18n::t("远程服务器") : I18n::t("本地电脑"), header);
     title->setObjectName("panelTitle");
     title->setMinimumWidth(76);
     headerLayout->addWidget(title);
 
     auto* pathEdit = new QLineEdit(header);
     if (remote) {
-        pathEdit->setPlaceholderText(QStringLiteral("连接后显示远程目录，例如 /root"));
+        pathEdit->setPlaceholderText(I18n::t("连接后显示远程目录，例如 /root"));
         pathEdit->setEnabled(false);
     }
     headerLayout->addWidget(pathEdit, 1);
@@ -527,7 +572,7 @@ QWidget* MainWindow::buildPanel(bool remote)
         browseBtn = new QToolButton(header);
         browseBtn->setObjectName("iconButton");
         browseBtn->setIcon(Theme::icon("browse"));
-        browseBtn->setToolTip(QStringLiteral("浏览本地文件夹 (Ctrl+B)"));
+        browseBtn->setToolTip(I18n::t("浏览本地文件夹 (Ctrl+B)"));
         browseBtn->setAutoRaise(true);
         browseBtn->setShortcut(QKeySequence("Ctrl+B"));
         headerLayout->addWidget(browseBtn);
@@ -538,7 +583,7 @@ QWidget* MainWindow::buildPanel(bool remote)
     auto* upBtn = new QToolButton(header);
     upBtn->setObjectName("iconButton");
     upBtn->setIcon(Theme::icon("up"));
-    upBtn->setToolTip(QStringLiteral("上级目录"));
+    upBtn->setToolTip(I18n::t("上级目录"));
     upBtn->setAutoRaise(true);
     if (remote)
         upBtn->setEnabled(false);
@@ -547,7 +592,7 @@ QWidget* MainWindow::buildPanel(bool remote)
     auto* refreshBtn = new QToolButton(header);
     refreshBtn->setObjectName("iconButton");
     refreshBtn->setIcon(Theme::icon("refresh"));
-    refreshBtn->setToolTip(QStringLiteral("刷新"));
+    refreshBtn->setToolTip(I18n::t("刷新"));
     refreshBtn->setAutoRaise(true);
     if (remote)
         refreshBtn->setEnabled(false);
@@ -555,7 +600,7 @@ QWidget* MainWindow::buildPanel(bool remote)
 
     QLabel* badge = nullptr;
     if (remote) {
-        badge = new QLabel(QStringLiteral("未连接"), header);
+        badge = new QLabel(I18n::t("未连接"), header);
         badge->setObjectName("remoteBadge");
         headerLayout->addSpacing(2);
         headerLayout->addWidget(badge);
@@ -645,7 +690,7 @@ void MainWindow::loadLocal(const QString& dir)
 {
     QDir directory(dir.isEmpty() ? QDir::homePath() : dir);
     if (!directory.exists()) {
-        setStatus(QStringLiteral("本地目录不存在：%1").arg(dir));
+        setStatus(I18n::t("本地目录不存在：%1").arg(dir));
         return;
     }
 
@@ -673,7 +718,7 @@ void MainWindow::loadLocal(const QString& dir)
         e.size = e.isDir ? 0 : info.size();
         e.modified = info.lastModified();
         if (info.isSymLink())
-            e.perms = QStringLiteral("链接");
+            e.perms = I18n::t("链接");
         entries.append(e);
     }
 
@@ -726,8 +771,8 @@ void MainWindow::updateConnectionState()
     m_remoteUpBtn->setEnabled(online);
     m_remoteRefreshBtn->setEnabled(online);
     if (m_remoteBadge) {
-        m_remoteBadge->setText(online ? QStringLiteral("已连接")
-                                      : (m_connecting ? QStringLiteral("连接中…") : QStringLiteral("未连接")));
+        m_remoteBadge->setText(online ? I18n::t("已连接")
+                                      : (m_connecting ? I18n::t("连接中…") : I18n::t("未连接")));
         m_remoteBadge->setProperty("online", online);
         m_remoteBadge->style()->unpolish(m_remoteBadge);
         m_remoteBadge->style()->polish(m_remoteBadge);
@@ -746,7 +791,7 @@ void MainWindow::updateCounts()
 {
     const int localCount = m_localModel ? qMax(0, m_localModel->rowCount() - 1) : 0;
     const int remoteCount = m_connected && m_remoteModel ? qMax(0, m_remoteModel->rowCount() - (m_remotePath != "/" ? 1 : 0)) : 0;
-    m_countLabel->setText(QStringLiteral("本地 %1 项 · 远程 %2 项").arg(localCount).arg(remoteCount));
+    m_countLabel->setText(I18n::t("本地 %1 项 · 远程 %2 项").arg(localCount).arg(remoteCount));
 }
 
 void MainWindow::setStatus(const QString& text)
@@ -774,7 +819,7 @@ void MainWindow::onConnect()
 
     m_connecting = true;
     updateConnectionState();
-    setStatus(QStringLiteral("正在连接 %1@%2 …").arg(dialog.user(), dialog.host()));
+    setStatus(I18n::t("正在连接 %1@%2 …").arg(dialog.user(), dialog.host()));
 
     SshTask task;
     task.kind = SshTask::Connect;
@@ -798,9 +843,9 @@ void MainWindow::onConnected(const QString& home, const QString& fingerprint)
         m_settings.setValue(key, fingerprint);
     } else if (saved != fingerprint) {
         const auto answer = QMessageBox::warning(
-            this, QStringLiteral("主机指纹变化"),
-            QStringLiteral("服务器 %1 的主机指纹与本机记录不一致。\n\n本机记录：%2\n当前指纹：%3\n\n"
-                           "可能是服务器重装系统，也可能是网络被劫持。是否继续连接？")
+            this, I18n::t("主机指纹变化"),
+            I18n::t("服务器 %1 的主机指纹与本机记录不一致。\n\n本机记录：%2\n当前指纹：%3\n\n"
+                    "可能是服务器重装系统，也可能是网络被劫持。是否继续连接？")
                 .arg(host, saved, fingerprint),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer != QMessageBox::Yes) {
@@ -809,15 +854,15 @@ void MainWindow::onConnected(const QString& home, const QString& fingerprint)
             m_worker->enqueue(task);
             m_connected = false;
             updateConnectionState();
-            setStatus(QStringLiteral("已取消连接：主机指纹不匹配"));
+            setStatus(I18n::t("已取消连接：主机指纹不匹配"));
             return;
         }
         m_settings.setValue(key, fingerprint);
     }
 
     updateConnectionState();
-    setStatus(QStringLiteral("已连接 %1@%2").arg(m_settings.value("profile/user").toString(), host));
-    appendLog(QStringLiteral("远程主目录：%1").arg(home));
+    setStatus(I18n::t("已连接 %1@%2").arg(m_settings.value("profile/user").toString(), host));
+    appendLog(I18n::t("远程主目录：%1").arg(home));
     loadRemote(home);
 }
 
@@ -826,9 +871,9 @@ void MainWindow::onConnectFailed(const QString& error)
     m_connecting = false;
     m_connected = false;
     updateConnectionState();
-    setStatus(QStringLiteral("连接失败"));
-    appendLog(QStringLiteral("连接失败：%1").arg(error));
-    QMessageBox::critical(this, QStringLiteral("连接失败"), error);
+    setStatus(I18n::t("连接失败"));
+    appendLog(I18n::t("连接失败：%1").arg(error));
+    QMessageBox::critical(this, I18n::t("连接失败"), error);
 }
 
 void MainWindow::onDisconnect()
@@ -841,7 +886,7 @@ void MainWindow::onDisconnect()
     m_connected = false;
     m_connecting = false;
     updateConnectionState();
-    setStatus(QStringLiteral("已断开连接"));
+    setStatus(I18n::t("已断开连接"));
 }
 
 void MainWindow::onUpload()
@@ -852,7 +897,7 @@ void MainWindow::onUpload()
     for (const Entry& e : withoutParentRows(m_localView->selectedEntries()))
         paths.append(e.path);
     if (paths.isEmpty()) {
-        setStatus(QStringLiteral("请先在左侧选择要上传的文件或文件夹"));
+        setStatus(I18n::t("请先在左侧选择要上传的文件或文件夹"));
         return;
     }
     uploadPaths(paths);
@@ -866,7 +911,7 @@ void MainWindow::onDownload()
     for (const Entry& e : withoutParentRows(m_remoteView->selectedEntries()))
         paths.append(e.path);
     if (paths.isEmpty()) {
-        setStatus(QStringLiteral("请先在右侧选择要下载的文件或文件夹"));
+        setStatus(I18n::t("请先在右侧选择要下载的文件或文件夹"));
         return;
     }
     downloadPaths(paths);
@@ -876,7 +921,7 @@ void MainWindow::uploadPaths(const QStringList& localPaths, const QString& targe
 {
     if (!m_connected || localPaths.isEmpty()) {
         if (!m_connected)
-            setStatus(QStringLiteral("尚未连接服务器，无法上传"));
+            setStatus(I18n::t("尚未连接服务器，无法上传"));
         return;
     }
     const QString remoteDir = targetDir.isEmpty() ? m_remotePath : targetDir;
@@ -888,8 +933,8 @@ void MainWindow::uploadPaths(const QStringList& localPaths, const QString& targe
     task.forceOverwrite = QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
     m_worker->enqueue(task);
     setStatus(task.forceOverwrite
-                  ? QStringLiteral("正在覆盖上传 %1 个项目到 %2 …").arg(localPaths.size()).arg(remoteDir)
-                  : QStringLiteral("正在上传 %1 个项目到 %2 …").arg(localPaths.size()).arg(remoteDir));
+                  ? I18n::t("正在覆盖上传 %1 个项目到 %2 …").arg(localPaths.size()).arg(remoteDir)
+                  : I18n::t("正在上传 %1 个项目到 %2 …").arg(localPaths.size()).arg(remoteDir));
 }
 
 void MainWindow::downloadPaths(const QStringList& remotePaths, const QString& targetDir)
@@ -905,8 +950,8 @@ void MainWindow::downloadPaths(const QStringList& remotePaths, const QString& ta
     task.forceOverwrite = QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
     m_worker->enqueue(task);
     setStatus(task.forceOverwrite
-                  ? QStringLiteral("正在覆盖下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(localDir)
-                  : QStringLiteral("正在下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(QDir::toNativeSeparators(localDir)));
+                  ? I18n::t("正在覆盖下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(localDir)
+                  : I18n::t("正在下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(QDir::toNativeSeparators(localDir)));
 }
 
 QStringList MainWindow::prepareRemoteDragOut(const QStringList& remotePaths)
@@ -923,7 +968,7 @@ QStringList MainWindow::prepareRemoteDragOut(const QStringList& remotePaths)
     task.items = remotePaths;
     task.localDir = dir;
 
-    setStatus(QStringLiteral("正在为拖出准备文件副本…"));
+    setStatus(I18n::t("正在为拖出准备文件副本…"));
     bool ok = false;
     QEventLoop loop;
     const QMetaObject::Connection c1 = connect(m_worker, &SshWorker::transferEnd, this,
@@ -936,7 +981,7 @@ QStringList MainWindow::prepareRemoteDragOut(const QStringList& remotePaths)
     disconnect(c2);
 
     if (!ok) {
-        setStatus(QStringLiteral("拖出失败：未能准备文件副本"));
+        setStatus(I18n::t("拖出失败：未能准备文件副本"));
         return {};
     }
 
@@ -946,7 +991,7 @@ QStringList MainWindow::prepareRemoteDragOut(const QStringList& remotePaths)
         if (QFileInfo::exists(local))
             locals.append(local);
     }
-    setStatus(QStringLiteral("已准备 %1 个副本，可复制到目标位置").arg(locals.size()));
+    setStatus(I18n::t("已准备 %1 个副本，可复制到目标位置").arg(locals.size()));
     return locals;
 }
 
@@ -971,7 +1016,7 @@ void MainWindow::onRemoteActivated(const Entry& entry)
 void MainWindow::onDroppedOnRemote(const QStringList& paths, bool fromRemote, const QString& targetDir)
 {
     if (!m_connected) {
-        setStatus(QStringLiteral("尚未连接服务器，无法上传"));
+        setStatus(I18n::t("尚未连接服务器，无法上传"));
         return;
     }
     const QString remoteDir = targetDir.isEmpty() ? m_remotePath : targetDir;
@@ -996,8 +1041,8 @@ void MainWindow::onNewFolder()
 {
     FileView* view = activeView();
     bool ok = false;
-    const QString name = QInputDialog::getText(this, QStringLiteral("新建文件夹"), QStringLiteral("文件夹名称："),
-                                               QLineEdit::Normal, QStringLiteral("新建文件夹"), &ok)
+    const QString name = QInputDialog::getText(this, I18n::t("新建文件夹"), I18n::t("文件夹名称："),
+                                               QLineEdit::Normal, I18n::t("新建文件夹"), &ok)
                              .trimmed();
     if (!ok || name.isEmpty())
         return;
@@ -1012,7 +1057,7 @@ void MainWindow::onNewFolder()
     } else {
         QDir dir(m_localPath);
         if (!dir.mkdir(name))
-            QMessageBox::warning(this, QStringLiteral("新建失败"), QStringLiteral("无法创建文件夹：%1").arg(name));
+            QMessageBox::warning(this, I18n::t("新建失败"), I18n::t("无法创建文件夹：%1").arg(name));
         loadLocal(m_localPath);
     }
 }
@@ -1021,8 +1066,8 @@ void MainWindow::onNewFile()
 {
     FileView* view = activeView();
     bool ok = false;
-    QString name = QInputDialog::getText(this, QStringLiteral("新建文件"), QStringLiteral("文件名："),
-                                         QLineEdit::Normal, QStringLiteral("新建文件.txt"), &ok)
+    QString name = QInputDialog::getText(this, I18n::t("新建文件"), I18n::t("文件名："),
+                                         QLineEdit::Normal, I18n::t("新建文件.txt"), &ok)
                        .trimmed();
     if (!ok || name.isEmpty())
         return;
@@ -1040,15 +1085,15 @@ void MainWindow::onNewFile()
     } else {
         QFile file(QDir(m_localPath).filePath(name));
         if (file.exists()) {
-            QMessageBox::warning(this, QStringLiteral("新建失败"), QStringLiteral("文件已存在：%1").arg(name));
+            QMessageBox::warning(this, I18n::t("新建失败"), I18n::t("文件已存在：%1").arg(name));
             return;
         }
         if (!file.open(QIODevice::WriteOnly)) {
-            QMessageBox::warning(this, QStringLiteral("新建失败"), QStringLiteral("无法创建文件：%1").arg(name));
+            QMessageBox::warning(this, I18n::t("新建失败"), I18n::t("无法创建文件：%1").arg(name));
             return;
         }
         file.close();
-        appendLog(QStringLiteral("已创建本地文件 %1").arg(name));
+        appendLog(I18n::t("已创建本地文件 %1").arg(name));
         loadLocal(m_localPath);
     }
 }
@@ -1056,19 +1101,19 @@ void MainWindow::onNewFile()
 void MainWindow::onCut()
 {
     if (activeView() != m_remoteView) {
-        setStatus(QStringLiteral("剪切/移动用于服务器文件，本地请直接拖动"));
+        setStatus(I18n::t("剪切/移动用于服务器文件，本地请直接拖动"));
         return;
     }
     QVector<Entry> selection = withoutParentRows(m_remoteView->selectedEntries());
     if (selection.isEmpty()) {
-        setStatus(QStringLiteral("请先在右侧选择要移动的文件或文件夹"));
+        setStatus(I18n::t("请先在右侧选择要移动的文件或文件夹"));
         return;
     }
     m_remoteClipboard.clear();
     for (const Entry& e : selection)
         m_remoteClipboard.append(e.path);
     updateConnectionState();
-    setStatus(QStringLiteral("已剪切 %1 项，请进入目标目录后右键“粘贴到当前目录”").arg(m_remoteClipboard.size()));
+    setStatus(I18n::t("已剪切 %1 项，请进入目标目录后右键“粘贴到当前目录”").arg(m_remoteClipboard.size()));
 }
 
 void MainWindow::onPaste()
@@ -1076,7 +1121,7 @@ void MainWindow::onPaste()
     if (!m_connected)
         return;
     if (m_remoteClipboard.isEmpty()) {
-        setStatus(QStringLiteral("剪贴板为空：请先在右侧右键“剪切”要移动的项目"));
+        setStatus(I18n::t("剪贴板为空：请先在右侧右键“剪切”要移动的项目"));
         return;
     }
     SshTask task;
@@ -1086,7 +1131,7 @@ void MainWindow::onPaste()
     m_worker->enqueue(task);
     m_remoteClipboard.clear();
     updateConnectionState();
-    setStatus(QStringLiteral("正在移动到 %1 …").arg(m_remotePath));
+    setStatus(I18n::t("正在移动到 %1 …").arg(m_remotePath));
 }
 
 void MainWindow::onRename()
@@ -1094,13 +1139,13 @@ void MainWindow::onRename()
     FileView* view = activeView();
     const QVector<Entry> selection = withoutParentRows(view->selectedEntries());
     if (selection.size() != 1) {
-        setStatus(QStringLiteral("请选择一个项目后再重命名"));
+        setStatus(I18n::t("请选择一个项目后再重命名"));
         return;
     }
     const Entry entry = selection.first();
 
     bool ok = false;
-    const QString newName = QInputDialog::getText(this, QStringLiteral("重命名"), QStringLiteral("新名称："),
+    const QString newName = QInputDialog::getText(this, I18n::t("重命名"), I18n::t("新名称："),
                                                   QLineEdit::Normal, entry.name, &ok)
                                 .trimmed();
     if (!ok || newName.isEmpty() || newName == entry.name)
@@ -1115,7 +1160,7 @@ void MainWindow::onRename()
     } else {
         QDir dir(QFileInfo(entry.path).absolutePath());
         if (!dir.rename(entry.name, newName))
-            QMessageBox::warning(this, QStringLiteral("重命名失败"), newName);
+            QMessageBox::warning(this, I18n::t("重命名失败"), newName);
         loadLocal(m_localPath);
     }
 }
@@ -1125,7 +1170,7 @@ void MainWindow::onDelete()
     FileView* view = activeView();
     const QVector<Entry> selection = withoutParentRows(view->selectedEntries());
     if (selection.isEmpty()) {
-        setStatus(QStringLiteral("请先选择要删除的项目"));
+        setStatus(I18n::t("请先选择要删除的项目"));
         return;
     }
     const bool remote = (view == m_remoteView);
@@ -1133,9 +1178,9 @@ void MainWindow::onDelete()
         return;
 
     const auto answer = QMessageBox::question(
-        this, QStringLiteral("确认删除"),
-        QStringLiteral("确定要删除%1上的 %2 个项目吗？此操作不可恢复。")
-            .arg(remote ? QStringLiteral("服务器") : QStringLiteral("本地"))
+        this, I18n::t("确认删除"),
+        I18n::t("确定要删除%1上的 %2 个项目吗？此操作不可恢复。")
+            .arg(remote ? I18n::t("服务器") : I18n::t("本地"))
             .arg(selection.size()),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (answer != QMessageBox::Yes)
@@ -1153,7 +1198,7 @@ void MainWindow::onDelete()
         for (const Entry& e : selection)
             removeLocalPath(e.path);
         loadLocal(m_localPath);
-        appendLog(QStringLiteral("已删除本地 %1 个项目").arg(selection.size()));
+        appendLog(I18n::t("已删除本地 %1 个项目").arg(selection.size()));
     }
 }
 
@@ -1182,7 +1227,7 @@ void MainWindow::onGoUp()
 void MainWindow::chooseLocalFolder()
 {
     const QString dir = QFileDialog::getExistingDirectory(
-        this, QStringLiteral("选择本地文件夹"), m_localPath,
+        this, I18n::t("选择本地文件夹"), m_localPath,
         QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
     if (!dir.isEmpty())
         loadLocal(dir);
@@ -1221,9 +1266,9 @@ void MainWindow::showContextMenu(FileView* view, const QPoint& pos)
         menu.addAction(m_actDelete);
         menu.addSeparator();
         menu.addAction(m_actRefresh);
-        QAction* browse = menu.addAction(Theme::icon("browse"), QStringLiteral("浏览文件夹…"));
+        QAction* browse = menu.addAction(Theme::icon("browse"), I18n::t("浏览文件夹…"));
         connect(browse, &QAction::triggered, this, &MainWindow::chooseLocalFolder);
-        QAction* open = menu.addAction(QStringLiteral("在资源管理器中打开"));
+        QAction* open = menu.addAction(I18n::t("在资源管理器中打开"));
         connect(open, &QAction::triggered, this, [this] {
             QDesktopServices::openUrl(QUrl::fromLocalFile(m_localPath));
         });
@@ -1233,8 +1278,8 @@ void MainWindow::showContextMenu(FileView* view, const QPoint& pos)
 
 void MainWindow::onOpFailed(const QString& error)
 {
-    setStatus(QStringLiteral("操作失败：%1").arg(error));
-    appendLog(QStringLiteral("错误：%1").arg(error));
+    setStatus(I18n::t("操作失败：%1").arg(error));
+    appendLog(I18n::t("错误：%1").arg(error));
 }
 
 void MainWindow::onOpDone(const QString& summary, bool refreshRemote, bool refreshLocal)
@@ -1254,12 +1299,12 @@ void MainWindow::onTransferBegin(const QString& label, qint64 total)
     m_progress->setFormat(QStringLiteral("0 B / %1").arg(EntryTableModel::formatSize(total)));
     m_transferLabel->setText(label);
     m_cancelBtn->setEnabled(true);
-    appendLog(QStringLiteral("%1（共 %2）").arg(label, EntryTableModel::formatSize(total)));
+    appendLog(I18n::t("%1（共 %2）").arg(label, EntryTableModel::formatSize(total)));
 }
 
 void MainWindow::onTransferFile(const QString& name)
 {
-    m_transferLabel->setText(QStringLiteral("正在传输：%1").arg(name));
+    m_transferLabel->setText(I18n::t("正在传输：%1").arg(name));
 }
 
 void MainWindow::onTransferProgress(qint64 done, qint64 total)
@@ -1278,8 +1323,8 @@ void MainWindow::onTransferEnd(bool ok)
     m_cancelBtn->setEnabled(false);
     if (ok) {
         m_progress->setValue(1000);
-        m_transferLabel->setText(QStringLiteral("传输完成"));
+        m_transferLabel->setText(I18n::t("传输完成"));
     } else {
-        m_transferLabel->setText(QStringLiteral("传输被中断"));
+        m_transferLabel->setText(I18n::t("传输被中断"));
     }
 }

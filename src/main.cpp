@@ -15,14 +15,30 @@
 #endif
 
 #include "entry.h"
+#include "i18n.h"
 #include "mainwindow.h"
 #include "theme.h"
 
 namespace {
 
-
+#ifdef Q_OS_WIN
+HANDLE g_instanceMutex = nullptr;
+#endif
 
 } // namespace
+
+// 供「切换语言后重启」使用：先释放互斥体，新进程才能正常启动
+namespace InstanceGuard {
+void release()
+{
+#ifdef Q_OS_WIN
+    if (g_instanceMutex) {
+        CloseHandle(g_instanceMutex);
+        g_instanceMutex = nullptr;
+    }
+#endif
+}
+} // namespace InstanceGuard
 
 // 单实例：已有实例在运行时，唤醒它的窗口并退出本次启动
 static const char* const kSingleInstanceKey = "FileBridge.SingleInstance.v1";
@@ -43,9 +59,10 @@ int main(int argc, char* argv[])
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("FileBridge"));
     QApplication::setApplicationName(QStringLiteral("FileBridge"));
-    QApplication::setApplicationVersion(QStringLiteral("1.0.3"));
+    QApplication::setApplicationVersion(QStringLiteral("1.1.0"));
 
     Theme::init();
+    I18n::init();
 
     app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
@@ -60,6 +77,7 @@ int main(int argc, char* argv[])
 
     // 单实例：命名管道在部分 Qt 版本允许重复监听，因此用命名互斥体判定是否已有实例
     HANDLE instanceMutex = CreateMutexW(nullptr, FALSE, L"Local\\FileBridge.SingleInstance.v1");
+    g_instanceMutex = instanceMutex;
     const bool primary = instanceMutex != nullptr && GetLastError() != ERROR_ALREADY_EXISTS;
 
     if (!primary) {

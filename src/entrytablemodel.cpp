@@ -1,5 +1,6 @@
 #include "theme.h"
 #include "entrytablemodel.h"
+#include "i18n.h"
 
 #include <QApplication>
 #include <QColor>
@@ -109,7 +110,7 @@ QVariant EntryTableModel::data(const QModelIndex& index, int role) const
             return QColor("#7d8a99");
         return QColor("#1f2b3a");
     case Qt::ToolTipRole:
-        return e.isParent ? QStringLiteral("返回上级目录") : e.path;
+        return e.isParent ? I18n::t("返回上级目录") : e.path;
     default:
         break;
     }
@@ -122,13 +123,13 @@ QVariant EntryTableModel::headerData(int section, Qt::Orientation orientation, i
         return QVariant();
     switch (section) {
     case NameColumn:
-        return QStringLiteral("名称");
+        return I18n::t("名称");
     case SizeColumn:
-        return QStringLiteral("大小");
+        return I18n::t("大小");
     case TimeColumn:
-        return QStringLiteral("修改时间");
+        return I18n::t("修改时间");
     case PermsColumn:
-        return m_remote ? QStringLiteral("权限") : QStringLiteral("属性");
+        return m_remote ? I18n::t("权限") : I18n::t("属性");
     default:
         return QVariant();
     }

@@ -11,17 +11,19 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
+#include "i18n.h"
+
 ConnectDialog::ConnectDialog(QSettings* settings, QWidget* parent)
     : QDialog(parent), m_settings(settings)
 {
-    setWindowTitle(QStringLiteral("连接到服务器"));
+    setWindowTitle(I18n::t("连接到服务器"));
     setMinimumWidth(420);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(22, 20, 22, 18);
     layout->setSpacing(14);
 
-    auto* title = new QLabel(QStringLiteral("SSH / SFTP 连接"), this);
+    auto* title = new QLabel(I18n::t("SSH / SFTP 连接"), this);
     title->setObjectName("dialogTitle");
     layout->addWidget(title);
 
@@ -31,7 +33,7 @@ ConnectDialog::ConnectDialog(QSettings* settings, QWidget* parent)
     form->setVerticalSpacing(10);
 
     m_hostEdit = new QLineEdit(settings->value("profile/host").toString(), this);
-    m_hostEdit->setPlaceholderText(QStringLiteral("服务器 IP 或域名，例如 192.168.1.100"));
+    m_hostEdit->setPlaceholderText(I18n::t("服务器 IP 或域名，例如 192.168.1.100"));
 
     m_portSpin = new QSpinBox(this);
     m_portSpin->setRange(1, 65535);
@@ -39,34 +41,34 @@ ConnectDialog::ConnectDialog(QSettings* settings, QWidget* parent)
     m_portSpin->setValue(port > 0 ? port : 22);
 
     m_userEdit = new QLineEdit(settings->value("profile/user").toString(), this);
-    m_userEdit->setPlaceholderText(QStringLiteral("登录用户名，例如 root"));
+    m_userEdit->setPlaceholderText(I18n::t("登录用户名，例如 root"));
 
     const bool remembered = settings->value("profile/rememberPassword", false).toBool();
     m_passwordEdit = new QLineEdit(remembered ? settings->value("profile/password").toString() : QString(), this);
     m_passwordEdit->setEchoMode(QLineEdit::Password);
-    m_passwordEdit->setPlaceholderText(QStringLiteral("登录密码"));
+    m_passwordEdit->setPlaceholderText(I18n::t("登录密码"));
 
-    m_rememberCheck = new QCheckBox(QStringLiteral("记住密码（仅保存在本机配置文件中）"), this);
+    m_rememberCheck = new QCheckBox(I18n::t("记住密码（仅保存在本机配置文件中）"), this);
     m_rememberCheck->setChecked(remembered);
 
-    form->addRow(QStringLiteral("主机地址"), m_hostEdit);
-    form->addRow(QStringLiteral("端口"), m_portSpin);
-    form->addRow(QStringLiteral("用户名"), m_userEdit);
-    form->addRow(QStringLiteral("密码"), m_passwordEdit);
+    form->addRow(I18n::t("主机地址"), m_hostEdit);
+    form->addRow(I18n::t("端口"), m_portSpin);
+    form->addRow(I18n::t("用户名"), m_userEdit);
+    form->addRow(I18n::t("密码"), m_passwordEdit);
     form->addRow(QString(), m_rememberCheck);
     layout->addLayout(form);
 
     auto* hint = new QLabel(
-        QStringLiteral("提示：连接成功后，把本地文件/文件夹拖到右侧面板即可上传，\n"
-                       "把远程文件拖到左侧面板即可下载，支持整个目录递归传输。"),
+        I18n::t("提示：连接成功后，把本地文件/文件夹拖到右侧面板即可上传，\n"
+                "把远程文件拖到左侧面板即可下载，支持整个目录递归传输。"),
         this);
     hint->setObjectName("dialogHint");
     hint->setWordWrap(true);
     layout->addWidget(hint);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    buttons->button(QDialogButtonBox::Ok)->setText(QStringLiteral("连接"));
-    buttons->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("取消"));
+    buttons->button(QDialogButtonBox::Ok)->setText(I18n::t("连接"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(I18n::t("取消"));
     connect(buttons, &QDialogButtonBox::accepted, this, &ConnectDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &ConnectDialog::reject);
     layout->addWidget(buttons);
@@ -95,11 +97,11 @@ QString ConnectDialog::password() const
 void ConnectDialog::accept()
 {
     if (host().isEmpty()) {
-        QMessageBox::warning(this, QStringLiteral("提示"), QStringLiteral("请填写服务器地址"));
+        QMessageBox::warning(this, I18n::t("提示"), I18n::t("请填写服务器地址"));
         return;
     }
     if (user().isEmpty()) {
-        QMessageBox::warning(this, QStringLiteral("提示"), QStringLiteral("请填写登录用户名"));
+        QMessageBox::warning(this, I18n::t("提示"), I18n::t("请填写登录用户名"));
         return;
     }
 

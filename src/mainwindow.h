@@ -44,6 +44,8 @@ private slots:
     void onGoUp();
     void chooseLocalFolder();
     void applyTheme(bool dark);
+    void switchLanguage(const QString& code);
+    void restartApp();
 
     void onLocalActivated(const Entry& entry);
     void onRemoteActivated(const Entry& entry);
@@ -116,6 +118,7 @@ private:
     QAction* m_actUp = nullptr;
     QAction* m_actLog = nullptr;
     QAction* m_actTheme = nullptr;
+    QAction* m_actLanguage = nullptr;
     QLabel* m_emptyIcon = nullptr;
 
     QLabel* m_transferLabel = nullptr;
