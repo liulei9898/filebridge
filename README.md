@@ -1,11 +1,13 @@
 # FileBridge（文件桥）
 
+[简体中文](README.md) | [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md)
+
 [![Release](https://img.shields.io/github/v/release/liulei9898/filebridge?label=release&color=2f6feb&logo=github)](https://github.com/liulei9898/filebridge/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/liulei9898/filebridge/total?color=2f6feb)](https://github.com/liulei9898/filebridge/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0f7b4f)](https://github.com/liulei9898/filebridge/releases)
 [![License](https://img.shields.io/badge/license-MIT-2f6feb)](LICENSE)
 
-Windows 桌面端的 SFTP 文件传输工具，用于在本地与远程服务器（Linux/Ubuntu 等）之间拖拽式上传、下载和管理文件。基于 **C++ / Qt 5** 编写，传输层使用 **libssh2**，单文件绿色部署，无需安装 Python 或其他运行时。
+Windows 桌面端的 SFTP 文件传输工具，用于在本地与远程服务器（Linux、Windows Server 等）之间拖拽式上传、下载和管理文件。客户端运行在 Windows 10/11 x64；服务器端只要提供标准 SSH/SFTP 服务即可，**Linux（Ubuntu/CentOS/Debian）与 Windows Server（OpenSSH）均已实测通过**。基于 **C++ / Qt 5** 编写，传输层使用 **libssh2**，单文件绿色部署，无需安装 Python 或其他运行时。
 
 [![C++](https://img.shields.io/badge/C%2B%2B-17-00599c?logo=cplusplus&logoColor=white)](#)
 [![Qt](https://img.shields.io/badge/Qt-5.15-41cd52?logo=qt&logoColor=white)](#)
@@ -23,6 +25,22 @@ Windows 桌面端的 SFTP 文件传输工具，用于在本地与远程服务器
 - **单实例运行**：重复启动不会开出第二个窗口，而是唤醒已有窗口
 - **最小化到托盘**：最小化后常驻托盘，双击图标恢复，托盘菜单退出
 - **主机指纹校验**：首次连接记录服务器指纹，之后指纹变化会告警（防中间人）
+
+## 支持的服务器
+
+客户端只依赖标准 SSH/SFTP，不绑定特定操作系统。服务器端任选其一：
+
+| 服务器系统 | 说明 |
+|---|---|
+| Linux（Ubuntu / CentOS / Debian / Alma 等） | OpenSSH 自带 SFTP 子系统，开箱可用 |
+| Windows Server 2019 / 2022、Windows 10 / 11 | 启用内置「OpenSSH 服务器」可选功能即可（PowerShell：`Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0`），随后 `Start-Service sshd` |
+| 第三方 SFTP 服务端 | Bitvise、Cerberus、FreeSSHd 等标准实现同样可用 |
+
+Windows 服务器上的几点差异：
+
+- 远程路径使用盘符形式 `/C:/Users/用户名`，连接后会自动进入该账号主目录
+- 权限列显示的是 OpenSSH 模拟的 Unix 权限位，不代表 Windows ACL
+- 用户目录下的兼容性目录（`Application Data`、`Cookies`、`Local Settings`、`My Documents` 等）是系统 junction，OpenSSH 对它们支持不完整，个别目录可能无法进入
 
 ## 操作与快捷键
 
