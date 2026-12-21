@@ -3,6 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/liulei9898/filebridge?label=release&color=2f6feb&logo=github)](https://github.com/liulei9898/filebridge/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/liulei9898/filebridge/total?color=2f6feb)](https://github.com/liulei9898/filebridge/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0f7b4f)](https://github.com/liulei9898/filebridge/releases)
+[![License](https://img.shields.io/badge/license-MIT-2f6feb)](LICENSE)
 
 Windows 桌面端的 SFTP 文件传输工具，用于在本地与远程服务器（Linux/Ubuntu 等）之间拖拽式上传、下载和管理文件。基于 **C++ / Qt 5** 编写，传输层使用 **libssh2**，单文件绿色部署，无需安装 Python 或其他运行时。
 
@@ -107,3 +108,7 @@ windeployqt --release --no-translations --no-opengl-sw <发布目录>/FileBridge
 - 断点续传依赖服务端支持 `sftp_seek64`（OpenSSH 均支持）
 - 仅支持密码认证的 SFTP，暂未支持密钥登录与代理
 - 仅面向 Windows 桌面，未适配其它平台
+
+## 许可证
+
+[MIT](LICENSE)

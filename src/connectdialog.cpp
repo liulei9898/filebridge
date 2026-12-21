@@ -31,7 +31,7 @@ ConnectDialog::ConnectDialog(QSettings* settings, QWidget* parent)
     form->setVerticalSpacing(10);
 
     m_hostEdit = new QLineEdit(settings->value("profile/host").toString(), this);
-    m_hostEdit->setPlaceholderText(QStringLiteral("服务器 IP 或域名，例如 8.153.187.106"));
+    m_hostEdit->setPlaceholderText(QStringLiteral("服务器 IP 或域名，例如 192.168.1.100"));
 
     m_portSpin = new QSpinBox(this);
     m_portSpin->setRange(1, 65535);
