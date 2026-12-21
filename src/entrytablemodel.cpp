@@ -134,6 +134,15 @@ QVariant EntryTableModel::headerData(int section, Qt::Orientation orientation, i
     }
 }
 
+// 必须显式声明可拖动，否则 QAbstractItemView 不会启动拖拽
+Qt::ItemFlags EntryTableModel::flags(const QModelIndex& index) const
+{
+    Qt::ItemFlags f = QAbstractTableModel::flags(index);
+    if (index.isValid())
+        f |= Qt::ItemIsDragEnabled;
+    return f;
+}
+
 void EntryTableModel::sort(int column, Qt::SortOrder order)
 {
     beginResetModel();
