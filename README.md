@@ -1,6 +1,14 @@
 # FileBridge（文件桥）
 
+[![Release](https://img.shields.io/github/v/release/liulei9898/filebridge?label=release&color=2f6feb&logo=github)](https://github.com/liulei9898/filebridge/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/liulei9898/filebridge/total?color=2f6feb)](https://github.com/liulei9898/filebridge/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0f7b4f)](https://github.com/liulei9898/filebridge/releases)
+
 Windows 桌面端的 SFTP 文件传输工具，用于在本地与远程服务器（Linux/Ubuntu 等）之间拖拽式上传、下载和管理文件。基于 **C++ / Qt 5** 编写，传输层使用 **libssh2**，单文件绿色部署，无需安装 Python 或其他运行时。
+
+[![C++](https://img.shields.io/badge/C%2B%2B-17-00599c?logo=cplusplus&logoColor=white)](#)
+[![Qt](https://img.shields.io/badge/Qt-5.15-41cd52?logo=qt&logoColor=white)](#)
+[![libssh2](https://img.shields.io/badge/libssh2-SFTP-6b7c93)](#)
 
 ## 功能
 
