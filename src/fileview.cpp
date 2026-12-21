@@ -16,7 +16,58 @@
 
 #include "entrytablemodel.h"
 
-const char* const kRemoteMimeType = "application/x-serverup-remote";
+const char* const kRemoteMimeType = "application/x-filebridge-remote";
+
+namespace {
+
+// 远程文件拖出用：拖拽开始时立即提供内部移动所需的远程路径，
+// 只有当目标程序（如资源管理器）真正索取 text/uri-list 时才触发下载副本。
+class RemoteDragMimeData : public QMimeData {
+public:
+    RemoteDragMimeData(QStringList remotePaths, std::function<QStringList(const QStringList&)> provider)
+        : m_remotePaths(std::move(remotePaths)), m_provider(std::move(provider))
+    {
+        setData(kRemoteMimeType, m_remotePaths.join('\n').toUtf8());
+        setText(m_remotePaths.join('\n'));
+    }
+
+    QStringList formats() const override
+    {
+        QStringList result = QMimeData::formats();
+        result << QStringLiteral("text/uri-list");
+        return result;
+    }
+
+    bool hasFormat(const QString& mime) const override
+    {
+        if (mime == QLatin1String("text/uri-list"))
+            return m_provider != nullptr;
+        return QMimeData::hasFormat(mime);
+    }
+
+protected:
+    QVariant retrieveData(const QString& mime, QVariant::Type type) const override
+    {
+        if (mime == QLatin1String("text/uri-list") && m_provider && m_localUris.isEmpty()) {
+            const QStringList locals = m_provider(m_remotePaths);
+            QList<QUrl> urls;
+            for (const QString& path : locals)
+                urls.append(QUrl::fromLocalFile(path));
+            if (!urls.isEmpty()) {
+                m_localUris = urls;
+                const_cast<RemoteDragMimeData*>(this)->setUrls(urls);
+            }
+        }
+        return QMimeData::retrieveData(mime, type);
+    }
+
+private:
+    QStringList m_remotePaths;
+    std::function<QStringList(const QStringList&)> m_provider;
+    mutable QList<QUrl> m_localUris;
+};
+
+} // namespace
 
 FileView::FileView(bool remote, QWidget* parent)
     : QTableView(parent), m_remote(remote)
@@ -90,11 +141,12 @@ void FileView::startDrag(Qt::DropActions supportedActions)
     if (paths.isEmpty())
         return;
 
-    auto* mime = new QMimeData;
+    QMimeData* mime = nullptr;
     if (m_remote) {
-        mime->setData(kRemoteMimeType, paths.join('\n').toUtf8());
-        mime->setText(paths.join('\n'));
+        // 远程项：既能被本程序内部处理（移动/下载），也能拖到资源管理器时按需生成副本
+        mime = new RemoteDragMimeData(paths, m_dragOutProvider);
     } else {
+        mime = new QMimeData;
         QList<QUrl> urls;
         for (const QString& path : paths)
             urls.append(QUrl::fromLocalFile(path));

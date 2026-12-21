@@ -3,6 +3,8 @@
 #include <QStringList>
 #include <QTableView>
 
+#include <functional>
+
 #include "entry.h"
 
 // 拖拽时携带远程路径的自定义 MIME 类型
@@ -17,6 +19,12 @@ public:
     bool isRemoteView() const { return m_remote; }
     QVector<Entry> selectedEntries() const;
     void setModel(QAbstractItemModel* model) override;
+
+    // 远程文件拖出到资源管理器时，用于生成本地临时副本（返回本地路径列表）
+    void setDragOutProvider(std::function<QStringList(const QStringList&)> provider)
+    {
+        m_dragOutProvider = std::move(provider);
+    }
 
 signals:
     void entryActivated(const Entry& entry);
@@ -36,4 +44,5 @@ private:
     void setDropHighlight(bool on);
 
     bool m_remote = false;
+    std::function<QStringList(const QStringList&)> m_dragOutProvider;
 };

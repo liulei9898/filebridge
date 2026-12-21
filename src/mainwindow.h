@@ -82,6 +82,8 @@ private:
     void showContextMenu(FileView* view, const QPoint& pos);
     void uploadPaths(const QStringList& localPaths, const QString& targetDir = QString());
     void downloadPaths(const QStringList& remotePaths, const QString& targetDir = QString());
+    // 拖出到资源管理器前：把远程文件下载到临时目录，返回本地副本路径
+    QStringList prepareRemoteDragOut(const QStringList& remotePaths);
     FileView* activeView() const;
 
     QSettings m_settings;

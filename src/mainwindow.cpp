@@ -3,12 +3,14 @@
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QEventLoop>
 #include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -23,6 +25,7 @@
 #include <QPushButton>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QStyle>
 #include <QStatusBar>
 #include <QSystemTrayIcon>
@@ -583,6 +586,7 @@ QWidget* MainWindow::buildPanel(bool remote)
         m_remoteUpBtn = upBtn;
         m_remoteRefreshBtn = refreshBtn;
         m_remoteBadge = badge;
+        view->setDragOutProvider([this](const QStringList& paths) { return prepareRemoteDragOut(paths); });
     } else {
         m_localView = view;
         m_localModel = model;
@@ -903,6 +907,47 @@ void MainWindow::downloadPaths(const QStringList& remotePaths, const QString& ta
     setStatus(task.forceOverwrite
                   ? QStringLiteral("正在覆盖下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(localDir)
                   : QStringLiteral("正在下载 %1 个项目到 %2 …").arg(remotePaths.size()).arg(QDir::toNativeSeparators(localDir)));
+}
+
+QStringList MainWindow::prepareRemoteDragOut(const QStringList& remotePaths)
+{
+    if (!m_connected || remotePaths.isEmpty())
+        return {};
+
+    const QString dir = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                            .filePath(QStringLiteral("FileBridge/drag-%1").arg(QDateTime::currentMSecsSinceEpoch()));
+    QDir().mkpath(dir);
+
+    SshTask task;
+    task.kind = SshTask::Download;
+    task.items = remotePaths;
+    task.localDir = dir;
+
+    setStatus(QStringLiteral("正在为拖出准备文件副本…"));
+    bool ok = false;
+    QEventLoop loop;
+    const QMetaObject::Connection c1 = connect(m_worker, &SshWorker::transferEnd, this,
+                                               [&](bool success) { ok = success; loop.quit(); });
+    const QMetaObject::Connection c2 = connect(m_worker, &SshWorker::opFailed, this,
+                                               [&](const QString&) { ok = false; loop.quit(); });
+    m_worker->enqueue(task);
+    loop.exec();
+    disconnect(c1);
+    disconnect(c2);
+
+    if (!ok) {
+        setStatus(QStringLiteral("拖出失败：未能准备文件副本"));
+        return {};
+    }
+
+    QStringList locals;
+    for (const QString& remote : remotePaths) {
+        const QString local = QDir(dir).filePath(remote.section('/', -1));
+        if (QFileInfo::exists(local))
+            locals.append(local);
+    }
+    setStatus(QStringLiteral("已准备 %1 个副本，可复制到目标位置").arg(locals.size()));
+    return locals;
 }
 
 void MainWindow::onLocalActivated(const Entry& entry)
