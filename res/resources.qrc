@@ -14,6 +14,21 @@
         <file alias="folder.svg">icons/folder.svg</file>
         <file alias="file.svg">icons/file.svg</file>
         <file alias="log.svg">icons/log.svg</file>
+        <file alias="dark/connect.svg">icons/dark/connect.svg</file>
+        <file alias="dark/disconnect.svg">icons/dark/disconnect.svg</file>
+        <file alias="dark/upload.svg">icons/dark/upload.svg</file>
+        <file alias="dark/download.svg">icons/dark/download.svg</file>
+        <file alias="dark/newfolder.svg">icons/dark/newfolder.svg</file>
+        <file alias="dark/newfile.svg">icons/dark/newfile.svg</file>
+        <file alias="dark/rename.svg">icons/dark/rename.svg</file>
+        <file alias="dark/delete.svg">icons/dark/delete.svg</file>
+        <file alias="dark/refresh.svg">icons/dark/refresh.svg</file>
+        <file alias="dark/up.svg">icons/dark/up.svg</file>
+        <file alias="dark/browse.svg">icons/dark/browse.svg</file>
+        <file alias="dark/cancel.svg">icons/dark/cancel.svg</file>
+        <file alias="dark/log.svg">icons/dark/log.svg</file>
+        <file alias="dark/folder.svg">icons/dark/folder.svg</file>
+        <file alias="dark/file.svg">icons/dark/file.svg</file>
         <file alias="cancel.svg">icons/cancel.svg</file>
         <file alias="app.ico">app.ico</file>
     </qresource>

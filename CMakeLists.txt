@@ -21,6 +21,7 @@ add_executable(FileBridge WIN32
     src/connectdialog.cpp
     src/sshworker.cpp
     src/sftpsession.cpp
+    src/theme.cpp
     src/entrytablemodel.cpp
     src/fileview.cpp
     res/resources.qrc
@@ -34,5 +35,6 @@ target_link_libraries(FileBridge PRIVATE
     "${LIBSSH2_ROOT}/lib/libssh2.lib"
     ws2_32
     crypt32
+    dwmapi
 )
 target_compile_options(FileBridge PRIVATE /utf-8)

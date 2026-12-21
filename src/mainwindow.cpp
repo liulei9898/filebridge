@@ -37,6 +37,7 @@
 
 #include "connectdialog.h"
 #include "entrytablemodel.h"
+#include "theme.h"
 #include "fileview.h"
 #include "sftpsession.h"
 #include "sshworker.h"
@@ -239,7 +240,7 @@ void MainWindow::buildUi()
     m_cancelBtn = new QToolButton(transferBar);
     m_cancelBtn->setObjectName("cancelButton");
     m_cancelBtn->setText(QStringLiteral("取消"));
-    m_cancelBtn->setIcon(QIcon(":/icons/cancel.svg"));
+    m_cancelBtn->setIcon(Theme::icon("cancel"));
     m_cancelBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_cancelBtn->setEnabled(false);
     connect(m_cancelBtn, &QToolButton::clicked, this, [this] {
@@ -289,39 +290,39 @@ void MainWindow::buildToolbar()
     toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
     addToolBar(Qt::TopToolBarArea, toolbar);
 
-    m_actConnect = new QAction(QIcon(":/icons/connect.svg"), QStringLiteral("连接"), this);
+    m_actConnect = new QAction(Theme::icon("connect"), QStringLiteral("连接"), this);
     m_actConnect->setToolTip(QStringLiteral("连接远程服务器 (Ctrl+N)"));
     m_actConnect->setShortcut(QKeySequence("Ctrl+N"));
 
-    m_actDisconnect = new QAction(QIcon(":/icons/disconnect.svg"), QStringLiteral("断开"), this);
+    m_actDisconnect = new QAction(Theme::icon("disconnect"), QStringLiteral("断开"), this);
     m_actDisconnect->setToolTip(QStringLiteral("断开当前连接"));
 
-    m_actUpload = new QAction(QIcon(":/icons/upload.svg"), QStringLiteral("上传"), this);
+    m_actUpload = new QAction(Theme::icon("upload"), QStringLiteral("上传"), this);
     m_actUpload->setToolTip(QStringLiteral("把左侧选中的文件/文件夹上传到当前远程目录 (Ctrl+U)\n按住 Shift 点击 = 强制覆盖"));
     m_actUpload->setShortcut(QKeySequence("Ctrl+U"));
 
-    m_actDownload = new QAction(QIcon(":/icons/download.svg"), QStringLiteral("下载"), this);
+    m_actDownload = new QAction(Theme::icon("download"), QStringLiteral("下载"), this);
     m_actDownload->setToolTip(QStringLiteral("把右侧选中的文件/文件夹下载到当前本地目录 (Ctrl+D)\n按住 Shift 点击 = 强制覆盖"));
     m_actDownload->setShortcut(QKeySequence("Ctrl+D"));
 
-    m_actNewFolder = new QAction(QIcon(":/icons/newfolder.svg"), QStringLiteral("新建文件夹"), this);
+    m_actNewFolder = new QAction(Theme::icon("newfolder"), QStringLiteral("新建文件夹"), this);
     m_actNewFolder->setToolTip(QStringLiteral("在当前目录新建文件夹"));
-    m_actNewFile = new QAction(QIcon(":/icons/newfile.svg"), QStringLiteral("新建文件"), this);
+    m_actNewFile = new QAction(Theme::icon("newfile"), QStringLiteral("新建文件"), this);
     m_actNewFile->setToolTip(QStringLiteral("在当前目录新建一个空文件"));
     m_actCut = new QAction(QStringLiteral("剪切"), this);
     m_actCut->setToolTip(QStringLiteral("剪切远程文件/文件夹，再到目标目录粘贴即完成移动"));
     m_actPaste = new QAction(QStringLiteral("粘贴到当前目录"), this);
-    m_actRename = new QAction(QIcon(":/icons/rename.svg"), QStringLiteral("重命名"), this);
+    m_actRename = new QAction(Theme::icon("rename"), QStringLiteral("重命名"), this);
     m_actRename->setToolTip(QStringLiteral("重命名选中的文件/文件夹"));
-    m_actDelete = new QAction(QIcon(":/icons/delete.svg"), QStringLiteral("删除"), this);
+    m_actDelete = new QAction(Theme::icon("delete"), QStringLiteral("删除"), this);
     m_actDelete->setToolTip(QStringLiteral("删除选中的文件/文件夹（文件夹递归删除）"));
-    m_actRefresh = new QAction(QIcon(":/icons/refresh.svg"), QStringLiteral("刷新"), this);
+    m_actRefresh = new QAction(Theme::icon("refresh"), QStringLiteral("刷新"), this);
     m_actRefresh->setShortcut(QKeySequence("F5"));
     m_actRefresh->setToolTip(QStringLiteral("刷新当前目录 (F5)"));
-    m_actUp = new QAction(QIcon(":/icons/up.svg"), QStringLiteral("上级目录"), this);
+    m_actUp = new QAction(Theme::icon("up"), QStringLiteral("上级目录"), this);
     m_actUp->setToolTip(QStringLiteral("返回上级目录"));
 
-    m_actLog = new QAction(QIcon(":/icons/log.svg"), QStringLiteral("日志"), this);
+    m_actLog = new QAction(Theme::icon("log"), QStringLiteral("日志"), this);
     m_actLog->setCheckable(true);
     m_actLog->setToolTip(QStringLiteral("显示/隐藏传输日志"));
     m_actLog->setChecked(false);
@@ -395,7 +396,7 @@ QWidget* MainWindow::buildEmptyState(QWidget* parent)
     layout->addStretch(1);
 
     auto* icon = new QLabel(page);
-    icon->setPixmap(QIcon(":/icons/folder.svg").pixmap(64, 64));
+    icon->setPixmap(Theme::icon("folder").pixmap(64, 64));
     icon->setAlignment(Qt::AlignCenter);
     layout->addWidget(icon);
 
@@ -456,7 +457,7 @@ QWidget* MainWindow::buildPanel(bool remote)
     if (!remote) {
         browseBtn = new QToolButton(header);
         browseBtn->setObjectName("iconButton");
-        browseBtn->setIcon(QIcon(":/icons/browse.svg"));
+        browseBtn->setIcon(Theme::icon("browse"));
         browseBtn->setToolTip(QStringLiteral("浏览本地文件夹 (Ctrl+B)"));
         browseBtn->setAutoRaise(true);
         browseBtn->setShortcut(QKeySequence("Ctrl+B"));
@@ -467,7 +468,7 @@ QWidget* MainWindow::buildPanel(bool remote)
 
     auto* upBtn = new QToolButton(header);
     upBtn->setObjectName("iconButton");
-    upBtn->setIcon(QIcon(":/icons/up.svg"));
+    upBtn->setIcon(Theme::icon("up"));
     upBtn->setToolTip(QStringLiteral("上级目录"));
     upBtn->setAutoRaise(true);
     if (remote)
@@ -476,7 +477,7 @@ QWidget* MainWindow::buildPanel(bool remote)
 
     auto* refreshBtn = new QToolButton(header);
     refreshBtn->setObjectName("iconButton");
-    refreshBtn->setIcon(QIcon(":/icons/refresh.svg"));
+    refreshBtn->setIcon(Theme::icon("refresh"));
     refreshBtn->setToolTip(QStringLiteral("刷新"));
     refreshBtn->setAutoRaise(true);
     if (remote)
@@ -1109,7 +1110,7 @@ void MainWindow::showContextMenu(FileView* view, const QPoint& pos)
         menu.addAction(m_actDelete);
         menu.addSeparator();
         menu.addAction(m_actRefresh);
-        QAction* browse = menu.addAction(QIcon(":/icons/browse.svg"), QStringLiteral("浏览文件夹…"));
+        QAction* browse = menu.addAction(Theme::icon("browse"), QStringLiteral("浏览文件夹…"));
         connect(browse, &QAction::triggered, this, &MainWindow::chooseLocalFolder);
         QAction* open = menu.addAction(QStringLiteral("在资源管理器中打开"));
         connect(open, &QAction::triggered, this, [this] {

@@ -6,8 +6,17 @@
 #include <QVector>
 #include <QWindow>
 
+#ifdef Q_OS_WIN
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <dwmapi.h>
+#  include <windows.h>
+#endif
+
 #include "entry.h"
 #include "mainwindow.h"
+#include "theme.h"
 
 namespace {
 
@@ -289,13 +298,15 @@ int main(int argc, char* argv[])
     QApplication::setApplicationName(QStringLiteral("FileBridge"));
     QApplication::setApplicationVersion(QStringLiteral("1.0"));
 
+    Theme::init();
+
     app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
     QFont font(QStringLiteral("Microsoft YaHei UI"), 9);
     font.setStyleStrategy(QFont::PreferAntialias);
     app.setFont(font);
 
-    app.setStyleSheet(QString::fromUtf8(kStyleSheet));
+    app.setStyleSheet(Theme::isDark() ? Theme::darkStyleSheet() : QString::fromUtf8(kStyleSheet));
 
     qRegisterMetaType<QVector<Entry>>("QVector<Entry>");
     qRegisterMetaType<Entry>("Entry");
@@ -330,5 +341,14 @@ int main(int argc, char* argv[])
     }
 
     window.show();
+#ifdef Q_OS_WIN
+    if (Theme::isDark()) {
+        // 深色主题下让 Windows 标题栏同步变深（Win11 用 20，旧版用 19）
+        const int enabled = 1;
+        HWND hwnd = reinterpret_cast<HWND>(window.winId());
+        if (FAILED(DwmSetWindowAttribute(hwnd, 20, &enabled, sizeof(enabled))))
+            DwmSetWindowAttribute(hwnd, 19, &enabled, sizeof(enabled));
+    }
+#endif
     return app.exec();
 }

@@ -1,3 +1,4 @@
+#include "theme.h"
 #include "entrytablemodel.h"
 
 #include <QApplication>
@@ -8,8 +9,8 @@
 EntryTableModel::EntryTableModel(bool remote, QObject* parent)
     : QAbstractTableModel(parent), m_remote(remote)
 {
-    m_dirIcon = QIcon(QStringLiteral(":/icons/folder.svg"));
-    m_fileIcon = QIcon(QStringLiteral(":/icons/file.svg"));
+    m_dirIcon = Theme::icon("folder");
+    m_fileIcon = Theme::icon("file");
 }
 
 int EntryTableModel::rowCount(const QModelIndex& parent) const
@@ -86,6 +87,13 @@ QVariant EntryTableModel::data(const QModelIndex& index, int role) const
             return int(Qt::AlignCenter);
         return int(Qt::AlignLeft | Qt::AlignVCenter);
     case Qt::ForegroundRole:
+        if (Theme::isDark()) {
+            if (e.isParent)
+                return QColor("#7f8fa4");
+            if (index.column() == SizeColumn || index.column() == TimeColumn || index.column() == PermsColumn)
+                return QColor("#8695a9");
+            return QColor("#cfdae8");
+        }
         if (e.isParent)
             return QColor("#8a96a8");
         if (index.column() == SizeColumn || index.column() == TimeColumn || index.column() == PermsColumn)
