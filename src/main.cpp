@@ -43,7 +43,7 @@ int main(int argc, char* argv[])
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("FileBridge"));
     QApplication::setApplicationName(QStringLiteral("FileBridge"));
-    QApplication::setApplicationVersion(QStringLiteral("1.0.1"));
+    QApplication::setApplicationVersion(QStringLiteral("1.0.2"));
 
     Theme::init();
 
