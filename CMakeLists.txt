@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ServerUp VERSION 1.0 LANGUAGES CXX)
+project(FileBridge VERSION 1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -15,7 +15,7 @@ if(NOT EXISTS "${LIBSSH2_ROOT}/lib/libssh2.lib")
     message(FATAL_ERROR "未找到 libssh2 静态库: ${LIBSSH2_ROOT}/lib/libssh2.lib")
 endif()
 
-add_executable(ServerUp WIN32
+add_executable(FileBridge WIN32
     src/main.cpp
     src/mainwindow.cpp
     src/connectdialog.cpp
@@ -27,12 +27,12 @@ add_executable(ServerUp WIN32
     res/app.rc
 )
 
-target_include_directories(ServerUp PRIVATE src "${LIBSSH2_ROOT}/include")
-target_link_libraries(ServerUp PRIVATE
+target_include_directories(FileBridge PRIVATE src "${LIBSSH2_ROOT}/include")
+target_link_libraries(FileBridge PRIVATE
     Qt5::Widgets
     Qt5::Network
     "${LIBSSH2_ROOT}/lib/libssh2.lib"
     ws2_32
     crypt32
 )
-target_compile_options(ServerUp PRIVATE /utf-8)
+target_compile_options(FileBridge PRIVATE /utf-8)

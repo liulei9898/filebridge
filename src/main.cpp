@@ -164,7 +164,7 @@ QSplitter::handle { background: transparent; }
 } // namespace
 
 // 单实例：已有实例在运行时，唤醒它的窗口并退出本次启动
-static const char* const kSingleInstanceKey = "ServerUp.SingleInstance.v1";
+static const char* const kSingleInstanceKey = "FileBridge.SingleInstance.v1";
 
 static void activateExistingWindow(MainWindow& window)
 {
@@ -180,8 +180,8 @@ static void activateExistingWindow(MainWindow& window)
 int main(int argc, char* argv[])
 {
     QApplication app(argc, argv);
-    QApplication::setOrganizationName(QStringLiteral("ServerUp"));
-    QApplication::setApplicationName(QStringLiteral("ServerUp"));
+    QApplication::setOrganizationName(QStringLiteral("FileBridge"));
+    QApplication::setApplicationName(QStringLiteral("FileBridge"));
     QApplication::setApplicationVersion(QStringLiteral("1.0"));
 
     app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));

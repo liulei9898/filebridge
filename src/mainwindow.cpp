@@ -60,8 +60,9 @@ void removeLocalPath(const QString& path)
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent)
-    : QMainWindow(parent), m_settings("ServerUp", "ServerUp")
+    : QMainWindow(parent), m_settings("FileBridge", "FileBridge")
 {
+    migrateLegacySettings();
     buildUi();
     buildTray();
 
@@ -118,7 +119,7 @@ void MainWindow::buildTray()
         return;
 
     m_tray = new QSystemTrayIcon(QIcon(":/icons/app.ico"), this);
-    m_tray->setToolTip(QStringLiteral("ServerUp · 服务器文件传输"));
+    m_tray->setToolTip(QStringLiteral("FileBridge 文件桥 · 服务器文件传输"));
 
     auto* menu = new QMenu(this);
     QAction* showAct = menu->addAction(QStringLiteral("显示主窗口"));
@@ -147,7 +148,7 @@ void MainWindow::hideToTray()
     hide();
     if (!m_trayHintShown) {
         m_trayHintShown = true;
-        m_tray->showMessage(QStringLiteral("ServerUp 仍在后台运行"),
+        m_tray->showMessage(QStringLiteral("FileBridge 仍在后台运行"),
                             QStringLiteral("已最小化到托盘，双击图标可恢复窗口。"),
                             QSystemTrayIcon::Information, 3000);
     }
@@ -162,9 +163,23 @@ void MainWindow::restoreFromTray()
         handle->requestActivate();
 }
 
+void MainWindow::migrateLegacySettings()
+{
+    // 旧版本（ServerUp）配置迁移一次，保留已保存的服务器与密码
+    if (!m_settings.value("profile/host").toString().isEmpty())
+        return;
+    QSettings legacy("ServerUp", "ServerUp");
+    const QStringList keys = legacy.allKeys();
+    if (keys.isEmpty())
+        return;
+    for (const QString& key : keys)
+        m_settings.setValue(key, legacy.value(key));
+    m_settings.sync();
+}
+
 void MainWindow::buildUi()
 {
-    setWindowTitle(QStringLiteral("ServerUp · 服务器文件传输"));
+    setWindowTitle(QStringLiteral("FileBridge 文件桥 · 服务器文件传输"));
     setWindowIcon(QIcon(":/icons/app.ico"));
     resize(1220, 780);
 

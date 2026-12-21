@@ -63,6 +63,7 @@ private slots:
 
 private:
     void buildUi();
+    void migrateLegacySettings();
     void buildToolbar();
     void buildTray();
     void hideToTray();
