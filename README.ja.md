@@ -95,6 +95,8 @@ windeployqt --release --no-translations --no-opengl-sw <リリース先>/FileBri
 
 リリースディレクトリをまとめて配布すればそのまま実行できます（Qt ランタイムライブラリを含みます）。
 
+> 注意：`windeployqt` は Qt 自身の外部依存をコピーしません。Qt を conda や MSYS2 から導入した場合、`Qt5Network` には `libssl-3-x64.dll` と `libcrypto-3-x64.dll` も必要です。また `FileBridge.exe` は MSVC ランタイム `MSVCP140.dll`、`MSVCP140_1.dll`、`MSVCP140_2.dll`、`VCRUNTIME140.dll`、`VCRUNTIME140_1.dll` に依存します。いずれかが欠けると、他の PC では「xxx.dll が見つかりません」で起動できません。これらはすべて配布パッケージに含まれているので、exe だけでなく**フォルダーごと**コピーしてください。
+
 ## 設定とセキュリティ
 
 - 接続パラメーター、ホストフィンガープリント、最後に開いていたローカルディレクトリはレジストリ `HKCU\Software\FileBridge\FileBridge` に保存されます

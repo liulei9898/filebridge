@@ -95,6 +95,8 @@ windeployqt --release --no-translations --no-opengl-sw <发布目录>/FileBridge
 
 发布目录整体分发即可运行（已包含 Qt 运行库）。
 
+> 注意：`windeployqt` 不会带上 Qt 自身的外部依赖。若 Qt 来自 conda 或 MSYS2，`Qt5Network` 还需要 `libssl-3-x64.dll`、`libcrypto-3-x64.dll`；同时 `FileBridge.exe` 依赖 MSVC 运行库 `MSVCP140.dll`、`MSVCP140_1.dll`、`MSVCP140_2.dll`、`VCRUNTIME140.dll`、`VCRUNTIME140_1.dll`。缺任意一个，别人机器上会直接弹「找不到 xxx.dll」。这些文件都在本仓库的发布包内，拷给对方时**整个文件夹一起拷**，不要只拷 exe。
+
 ## 配置与安全
 
 - 连接参数、主机指纹、上次所在本地目录保存在注册表 `HKCU\Software\FileBridge\FileBridge`

@@ -95,6 +95,8 @@ windeployqt --release --no-translations --no-opengl-sw <release dir>/FileBridge.
 
 Distribute the release directory as a whole and it runs (the Qt runtime libraries are already included).
 
+> Note: `windeployqt` does not copy Qt's own external dependencies. If Qt comes from conda or MSYS2, `Qt5Network` also needs `libssl-3-x64.dll` and `libcrypto-3-x64.dll`; `FileBridge.exe` additionally needs the MSVC runtime `MSVCP140.dll`, `MSVCP140_1.dll`, `MSVCP140_2.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. Missing any of them makes the app fail with "cannot find xxx.dll" on another machine. All of these ship in this repository's release package, so copy the **whole folder**, not only the exe.
+
 ## Configuration and security
 
 - Connection parameters, host fingerprints and the last local directory are stored in the registry `HKCU\Software\FileBridge\FileBridge`

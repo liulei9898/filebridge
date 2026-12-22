@@ -15,4 +15,6 @@ CMakeUserPresets.json
 # 临时文件
 *.log
 *.tmp
+*.rar
+*.7z
 Thumbs.db
